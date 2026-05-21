@@ -1,0 +1,14 @@
+version: "3.9"
+
+services:
+  hokage:
+    build: .
+    container_name: hokage-intel
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
+    environment:
+      - HOKAGE_HOST=0.0.0.0
+      - HOKAGE_PORT=8080

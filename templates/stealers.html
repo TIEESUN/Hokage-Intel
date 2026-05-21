@@ -1,0 +1,375 @@
+{% extends "base.html" %}
+{% block title %}Infostealer Encyclopedia — Hokage Intel{% endblock %}
+{% block content %}
+
+<h1 class="h-section">Infostealer Encyclopedia</h1>
+<p class="muted mono mb-5" style="font-size:11px;letter-spacing:0.1em;text-transform:uppercase">
+  Per-family descriptions · IPs · domains · URLs · C2 indicators · cross-sourced from Maltrail + ThreatFox + Malpedia
+</p>
+
+<div id="status" class="panel mb-5">
+  <div class="panel-body">
+    <div class="stat-row" style="margin-bottom:0;border-bottom:0">
+      <div class="stat hit">
+        <span class="label">Tracked families</span>
+        <span class="value" id="s-families">—</span>
+      </div>
+      <div class="stat">
+        <span class="label">Total IOCs</span>
+        <span class="value" id="s-total-iocs">—</span>
+      </div>
+      <div class="stat warn-stat">
+        <span class="label">From Maltrail</span>
+        <span class="value" id="s-from-maltrail">—</span>
+      </div>
+      <div class="stat danger">
+        <span class="label">From ThreatFox</span>
+        <span class="value" id="s-from-threatfox">—</span>
+      </div>
+      <div class="stat muted-stat">
+        <span class="label">Indicator types</span>
+        <span class="value" id="s-types" style="font-size:13px">—</span>
+      </div>
+    </div>
+    <div class="row gap-3 mt-4" style="flex-wrap:wrap;align-items:center">
+      <button class="btn primary" id="btn-import-maltrail">1. Pull historical IOCs from Maltrail</button>
+      <button class="btn ghost"   id="btn-import-threatfox">2. Pull live IOCs from ThreatFox (needs Auth-Key)</button>
+      <button class="btn ghost"   id="btn-expand"           title="Pull more infostealer families directly from Malpedia">3. Import more families from Malpedia</button>
+      <select class="in" id="expand-limit" style="min-width:130px;max-width:160px;padding:8px 10px;font-family:var(--ff-mono);font-size:12px" title="How many additional families to pull on each click">
+        <option value="50">50 families</option>
+        <option value="100" selected>100 families</option>
+        <option value="250">250 families</option>
+        <option value="500">500 families</option>
+        <option value="1000">1000 families</option>
+        <option value="3500">All (~3,400)</option>
+      </select>
+      <span id="tf-key-status" class="pill-bright violet" style="font-size:10px;letter-spacing:0.1em">checking key…</span>
+    </div>
+    <div class="muted mono mt-3" style="font-size:11px;line-height:1.6">
+      <strong style="color:var(--acc-cyan)">(1)</strong> downloads per-family .txt files from <a href="https://github.com/stamparm/maltrail" target="_blank" style="color:var(--acc-cyan)">stamparm/maltrail</a> (MIT licensed) — public historical IOCs cited from AV reports and threat blogs. Files are cached locally for 7 days; re-running merges new entries.
+      <strong style="color:var(--acc-amber)">(2)</strong> queries <a href="https://threatfox.abuse.ch/" target="_blank" style="color:var(--acc-amber)">ThreatFox</a> per family for fresh IOCs (≤6 months old). Requires a free Auth-Key from <a href="https://auth.abuse.ch/" target="_blank" style="color:var(--acc-amber)">auth.abuse.ch</a> — paste it on <a href="/settings" style="color:var(--acc-cyan)">/settings</a> under any abuse.ch service slot (one key works across them all).
+      <strong style="color:var(--acc-violet)">(3)</strong> downloads infostealer family entries directly from <a href="https://malpedia.caad.fkie.fraunhofer.de/" target="_blank" style="color:var(--acc-violet)">Malpedia</a> (no key required) — descriptions, aliases, references, attributed actors. Use the dropdown to pick how many to import; <strong>idempotent</strong> so you can start at 50 and click again with a higher number to grow the catalogue. After expanding, re-run <strong>(1)</strong> and <strong>(2)</strong> to fetch IOCs for the new families.
+    </div>
+    <div id="import-status" class="mt-3" style="display:none;padding:10px 12px;background:var(--bg-1);border-left:3px solid var(--acc-cyan);font:500 12px/1.5 var(--ff-mono)"></div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="toolbar">
+    <input class="in" id="f-q" placeholder="Search by name, alias, or family id (e.g. lumma, RedLine, win.vidar)…" style="flex:1">
+  </div>
+  <table class="tbl" id="stealers-tbl">
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Aliases</th>
+        <th style="width:110px">Platform</th>
+        <th style="width:80px">IPs</th>
+        <th style="width:90px">Domains</th>
+        <th style="width:80px">URLs</th>
+        <th style="width:90px">Hashes</th>
+        <th style="width:90px">Total</th>
+      </tr>
+    </thead>
+    <tbody><tr class="empty"><td colspan="8">Loading…</td></tr></tbody>
+  </table>
+  <div id="stealers-pager" class="row gap-2" style="padding:12px 16px;border-top:1px solid var(--line-0);align-items:center;flex-wrap:wrap">
+    <span style="font:500 11px/1 var(--ff-mono);letter-spacing:0.08em;color:var(--fg-2)" id="pg-summary">—</span>
+    <div class="grow"></div>
+    <button class="btn tiny ghost" id="pg-first" title="First page">«</button>
+    <button class="btn tiny ghost" id="pg-prev"  title="Previous">‹ Prev</button>
+    <div id="pg-numbers" class="row gap-1" style="align-items:center"></div>
+    <button class="btn tiny ghost" id="pg-next"  title="Next">Next ›</button>
+    <button class="btn tiny ghost" id="pg-last"  title="Last page">»</button>
+  </div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+const ALIAS_COLORS = ['cyan', 'lime', 'amber', 'magenta', 'violet', 'mint', 'pink', 'azure'];
+
+function renderAliases(list, max=4) {
+  if (!list || !list.length) return '<span class="muted mono" style="font-size:11px">—</span>';
+  const shown = list.slice(0, max);
+  const extra = list.length - max;
+  let html = shown.map((a, i) =>
+    `<span class="pill-bright ${ALIAS_COLORS[i % ALIAS_COLORS.length]}" style="margin:0 4px 4px 0;display:inline-block">${H.escapeHtml(a)}</span>`
+  ).join('');
+  if (extra > 0) html += `<span class="muted mono" style="font-size:11px">+${extra}</span>`;
+  return html;
+}
+
+function renderPlatforms(p) {
+  if (!p) return '<span class="muted mono" style="font-size:11px">—</span>';
+  const list = p.split(/[,\s]+/).filter(Boolean);
+  const icons = { windows: 'cyan', macos: 'magenta', linux: 'lime', android: 'amber', ios: 'pink' };
+  return list.map(x => {
+    const color = icons[x.toLowerCase()] || 'violet';
+    return `<span class="pill-bright ${color}" style="margin:0 3px 3px 0;display:inline-block">${H.escapeHtml(x)}</span>`;
+  }).join('');
+}
+
+async function loadStats() {
+  try {
+    const s = await H.get("/api/stealers/stats");
+    H.$("#s-families").textContent = (s.families || 0).toLocaleString();
+    H.$("#s-total-iocs").textContent = (s.total || 0).toLocaleString();
+    H.$("#s-from-maltrail").textContent = (s.by_source?.maltrail || 0).toLocaleString();
+    H.$("#s-from-threatfox").textContent = (s.by_source?.threatfox || 0).toLocaleString();
+    const types = Object.entries(s.by_type || {})
+      .map(([t, n]) => `${t}:${n}`).join(' · ') || '—';
+    H.$("#s-types").textContent = types;
+  } catch (e) {}
+
+  // Probe the ThreatFox key status and reflect it on the button + pill.
+  // The button defaults to ENABLED so users never see a stuck cursor-not-allowed
+  // state; if the backend returns configured:false on click, we surface a
+  // helpful error pointing them to /settings.
+  try {
+    const tf = await H.get("/api/stealers/threatfox-status");
+    const btn = H.$("#btn-import-threatfox");
+    const pill = H.$("#tf-key-status");
+    if (tf.configured) {
+      btn.disabled = false;
+      btn.textContent = "2. Pull live IOCs from ThreatFox";
+      pill.className = "pill-bright lime";
+      pill.style.fontSize = "10px";
+      pill.style.letterSpacing = "0.1em";
+      pill.textContent = "abuse.ch key: SET";
+    } else {
+      // Don't disable the button — let the user click and get a clear
+      // error rather than a silent cursor-not-allowed.
+      btn.disabled = false;
+      btn.textContent = "2. Pull live IOCs from ThreatFox (no key found)";
+      pill.className = "pill-bright amber";
+      pill.style.fontSize = "10px";
+      pill.style.letterSpacing = "0.1em";
+      pill.textContent = "abuse.ch key: NOT SET";
+    }
+  } catch (e) {
+    // Status endpoint unreachable — leave button enabled so user can still try
+    const pill = H.$("#tf-key-status");
+    pill.className = "pill-bright red";
+    pill.textContent = "status check failed";
+  }
+}
+
+const PAGE_SIZE = 50;
+let curPage = 1;
+let curTotal = 0;
+
+async function loadStealers() {
+  const offset = (curPage - 1) * PAGE_SIZE;
+  const params = { limit: PAGE_SIZE, offset };
+  const q = H.$("#f-q").value.trim(); if (q) params.q = q;
+  const data = await H.get("/api/stealers", params);
+  curTotal = data.total || 0;
+
+  const tb = H.$("#stealers-tbl tbody");
+  tb.innerHTML = "";
+  if (!data.items.length) {
+    tb.innerHTML = `<tr class="empty"><td colspan="8">${curTotal === 0 ? 'Encyclopedia ready. Click <strong style="color:var(--acc-cyan)">Pull historical IOCs from Maltrail</strong> above to populate.' : 'No families match.'}</td></tr>`;
+    renderPager();
+    return;
+  }
+  data.items.forEach(f => {
+    const tr = H.el("tr", { style: "cursor:pointer" });
+    const ipN = f.ioc_counts?.ip || 0;
+    const domN = f.ioc_counts?.domain || 0;
+    const urlN = f.ioc_counts?.url || 0;
+    const hashN = (f.ioc_counts?.hash_md5 || 0) + (f.ioc_counts?.hash_sha1 || 0) + (f.ioc_counts?.hash_sha256 || 0);
+    tr.innerHTML = `
+      <td><strong><a href="/stealers/${encodeURIComponent(f.id)}" style="color:var(--acc-cyan)">${H.escapeHtml(f.common_name)}</a></strong>
+          <div class="muted mono" style="font-size:10px">${H.escapeHtml(f.id)}</div></td>
+      <td>${renderAliases(f.aliases, 4)}</td>
+      <td>${renderPlatforms(f.platform)}</td>
+      <td>${ipN ? `<span class="pill-bright cyan">${ipN}</span>` : '<span class="muted mono" style="font-size:11px">—</span>'}</td>
+      <td>${domN ? `<span class="pill-bright lime">${domN}</span>` : '<span class="muted mono" style="font-size:11px">—</span>'}</td>
+      <td>${urlN ? `<span class="pill-bright amber">${urlN}</span>` : '<span class="muted mono" style="font-size:11px">—</span>'}</td>
+      <td>${hashN ? `<span class="pill-bright magenta">${hashN}</span>` : '<span class="muted mono" style="font-size:11px">—</span>'}</td>
+      <td><strong style="color:var(--acc-violet);font-family:var(--ff-mono)">${f.total_iocs.toLocaleString()}</strong></td>
+    `;
+    tr.addEventListener("click", (ev) => {
+      if (ev.target.tagName.toLowerCase() === "a") return;
+      location.href = `/stealers/${encodeURIComponent(f.id)}`;
+    });
+    tb.appendChild(tr);
+  });
+  renderPager();
+}
+
+function renderPager() {
+  const totalPages = Math.max(1, Math.ceil(curTotal / PAGE_SIZE));
+  if (curPage > totalPages) curPage = totalPages;
+  const startIdx = curTotal === 0 ? 0 : (curPage - 1) * PAGE_SIZE + 1;
+  const endIdx   = Math.min(curPage * PAGE_SIZE, curTotal);
+
+  H.$("#pg-summary").textContent = curTotal === 0
+    ? "No families"
+    : `${startIdx.toLocaleString()}–${endIdx.toLocaleString()} of ${curTotal.toLocaleString()} · page ${curPage} / ${totalPages}`;
+
+  const pages = new Set([1, totalPages, curPage, curPage - 1, curPage + 1, curPage - 2, curPage + 2]);
+  const sorted = [...pages].filter(p => p >= 1 && p <= totalPages).sort((a, b) => a - b);
+
+  const numbersHost = H.$("#pg-numbers");
+  numbersHost.innerHTML = "";
+  let prev = 0;
+  sorted.forEach(p => {
+    if (p - prev > 1) {
+      const dots = H.el("span", { style: "color:var(--fg-2);font-family:var(--ff-mono);font-size:11px;padding:0 4px" });
+      dots.textContent = "…";
+      numbersHost.appendChild(dots);
+    }
+    const btn = H.el("button", {
+      class: p === curPage ? "btn tiny primary" : "btn tiny ghost",
+      style: "min-width:32px"
+    });
+    btn.textContent = String(p);
+    btn.addEventListener("click", () => goToPage(p));
+    numbersHost.appendChild(btn);
+    prev = p;
+  });
+
+  H.$("#pg-first").disabled = curPage === 1;
+  H.$("#pg-prev").disabled  = curPage === 1;
+  H.$("#pg-next").disabled  = curPage === totalPages;
+  H.$("#pg-last").disabled  = curPage === totalPages;
+}
+
+function goToPage(p) {
+  curPage = p;
+  loadStealers();
+  const tbl = H.$("#stealers-tbl");
+  if (tbl && tbl.scrollIntoView) tbl.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+async function runImport(sel, url, hint) {
+  const btn = H.$(sel);
+  const orig = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = `Working… (${hint})`;
+  const box = H.$("#import-status");
+  box.style.display = "block";
+  box.style.borderLeftColor = "var(--acc-cyan)";
+  box.innerHTML = `<span style="color:var(--acc-cyan)">⟳</span> ${hint}…`;
+  try {
+    const r = await fetch(url, { method: "POST" });
+    const j = await r.json();
+    if (j.indicators_new !== undefined) {
+      // If the backend returned a top-level error message, show that first
+      // (covers: no key, auth key rejected, network failure, etc.)
+      if (j.error) {
+        box.innerHTML = `<span style="color:var(--acc-amber)">⚠</span> ${H.escapeHtml(j.error)}`;
+        box.style.borderLeftColor = "var(--acc-amber)";
+      } else if (j.configured === false) {
+        box.innerHTML = `<span style="color:var(--acc-amber)">⚠ Skipped:</span> abuse.ch Auth-Key not configured. Add it on <a href="/settings" style="color:var(--acc-cyan)">/settings</a> under <strong>abuse.ch shared key</strong>.`;
+        box.style.borderLeftColor = "var(--acc-amber)";
+      } else {
+        box.style.borderLeftColor = "var(--acc-lime)";
+        let summary = `<span style="color:var(--acc-lime)">✓ Done.</span> `;
+        summary += `${(j.indicators_new || 0).toLocaleString()} new indicators · `;
+        summary += `${(j.indicators_total || 0).toLocaleString()} total processed · `;
+        summary += `${j.families_processed || 0} families`;
+        if (j.queries_failed) summary += ` · ${j.queries_failed} queries failed`;
+        if (j.files_failed)   summary += ` · ${j.files_failed} files unavailable`;
+        // If queries_failed > 0 and we have samples, show them so user can debug
+        if (j.error_samples && j.error_samples.length) {
+          summary += `<div style="margin-top:6px;color:var(--fg-2);font-size:11px">Sample errors: ${j.error_samples.map(s => H.escapeHtml(s)).join(' · ')}</div>`;
+          box.style.borderLeftColor = "var(--acc-amber)";
+        }
+        box.innerHTML = summary;
+      }
+    } else {
+      box.innerHTML = `<span style="color:var(--red-hot)">✗ Error:</span> ${H.escapeHtml(JSON.stringify(j).slice(0, 300))}`;
+      box.style.borderLeftColor = "var(--red-hot)";
+    }
+  } catch (e) {
+    box.innerHTML = `<span style="color:var(--red-hot)">✗ Error:</span> ${H.escapeHtml(String(e))}`;
+    box.style.borderLeftColor = "var(--red-hot)";
+  } finally {
+    btn.disabled = false;
+    btn.textContent = orig;
+    loadStats();
+    loadStealers();
+  }
+}
+
+H.$("#btn-import-maltrail").addEventListener("click",
+  () => runImport("#btn-import-maltrail", "/api/stealers/import/maltrail", "Pulling maltrail trail files"));
+H.$("#btn-import-threatfox").addEventListener("click",
+  () => runImport("#btn-import-threatfox", "/api/stealers/import/threatfox", "Querying ThreatFox per family"));
+H.$("#btn-expand").addEventListener("click", async () => {
+  const btn = H.$("#btn-expand");
+  const orig = btn.textContent;
+  const limit = parseInt(H.$("#expand-limit").value, 10) || 100;
+  btn.disabled = true;
+  btn.textContent = `Downloading from Malpedia… (limit ${limit})`;
+  const box = H.$("#import-status");
+  box.style.display = "block";
+  box.style.borderLeftColor = "var(--acc-violet)";
+  box.innerHTML = `<span style="color:var(--acc-violet)">⟳</span> Downloading infostealer families from Malpedia (limit ${limit})…`;
+  try {
+    const r = await fetch(`/api/stealers/expand?limit=${encodeURIComponent(limit)}`, { method: "POST" });
+    const j = await r.json();
+
+    if (j.error) {
+      box.style.borderLeftColor = "var(--acc-amber)";
+      box.innerHTML = `<span style="color:var(--acc-amber)">⚠</span> ${H.escapeHtml(j.error)}`;
+    } else if (j.newly_inserted !== undefined) {
+      const newly      = j.newly_inserted || 0;
+      const already    = j.already_present || 0;
+      const candidates = j.stealer_candidates || 0;
+      const total      = j.families_in_malpedia || 0;
+
+      if (newly === 0 && already === 0) {
+        // Nothing came back at all — most likely a network or parse issue
+        box.style.borderLeftColor = "var(--acc-amber)";
+        box.innerHTML = `<span style="color:var(--acc-amber)">⚠</span> Malpedia returned no usable family data. Check connectivity to <code>malpedia.caad.fkie.fraunhofer.de</code>.`;
+      } else if (newly === 0) {
+        box.style.borderLeftColor = "var(--acc-cyan)";
+        box.innerHTML = `<span style="color:var(--acc-cyan)">✓</span> Already up to date for limit ${limit}. ${already} infostealer families present · ${candidates} infostealer candidates exist in Malpedia (out of ${total} total). Pick a higher limit to import more.`;
+      } else {
+        box.style.borderLeftColor = "var(--acc-lime)";
+        let summary = `<span style="color:var(--acc-lime)">✓ Done.</span> Added <strong>${newly}</strong> new infostealer families from Malpedia (${already} already present, ${candidates} candidates exist in the source).`;
+        if (j.newly_inserted_names && j.newly_inserted_names.length) {
+          const ex = j.newly_inserted_names.slice(0, 10).map(n => H.escapeHtml(n)).join(', ');
+          summary += `<div style="margin-top:6px;color:var(--fg-2);font-size:11px">Examples: ${ex}${j.newly_inserted_names.length >= 10 ? '…' : ''}</div>`;
+        }
+        if (candidates > (newly + already)) {
+          const remaining = candidates - newly - already;
+          summary += `<div style="margin-top:6px;color:var(--acc-amber);font-size:11px">${remaining} more infostealer families available in Malpedia. Bump the limit and click again to pull more.</div>`;
+        }
+        summary += `<div style="margin-top:6px;color:var(--fg-2);font-size:11px">Tip: re-run <strong>(1)</strong> and <strong>(2)</strong> to fetch IOCs for the newly imported families.</div>`;
+        box.innerHTML = summary;
+      }
+    } else {
+      box.innerHTML = `<span style="color:var(--red-hot)">✗ Error:</span> ${H.escapeHtml(JSON.stringify(j).slice(0, 300))}`;
+      box.style.borderLeftColor = "var(--red-hot)";
+    }
+  } catch (e) {
+    box.innerHTML = `<span style="color:var(--red-hot)">✗ Error:</span> ${H.escapeHtml(String(e))}`;
+    box.style.borderLeftColor = "var(--red-hot)";
+  } finally {
+    btn.disabled = false;
+    btn.textContent = orig;
+    loadStats();
+    loadStealers();
+  }
+});
+
+H.$("#pg-first").addEventListener("click", () => goToPage(1));
+H.$("#pg-prev").addEventListener("click",  () => goToPage(Math.max(1, curPage - 1)));
+H.$("#pg-next").addEventListener("click",  () => goToPage(curPage + 1));
+H.$("#pg-last").addEventListener("click",  () => goToPage(Math.ceil(curTotal / PAGE_SIZE)));
+
+let qT;
+H.$("#f-q").addEventListener("input",  () => {
+  clearTimeout(qT);
+  qT = setTimeout(() => { curPage = 1; loadStealers(); }, 200);
+});
+
+loadStats();
+loadStealers();
+</script>
+{% endblock %}

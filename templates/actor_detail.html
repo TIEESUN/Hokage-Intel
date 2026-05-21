@@ -1,0 +1,701 @@
+{% extends "base.html" %}
+{% block title %}Actor — Hokage Intel{% endblock %}
+{% block crumb %}ACTORS / DETAIL{% endblock %}
+{% block content %}
+
+<div id="actor-out">
+  <div class="placeholder-hint"><span class="icon">⏳</span>Loading actor profile…</div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+const actorId = decodeURIComponent(location.pathname.split('/').pop());
+
+const ALIAS_COLORS = ['cyan', 'lime', 'amber', 'magenta', 'violet', 'mint', 'pink', 'azure'];
+
+// Parse source_dataset (e.g. "mitre-attack+malpedia") into colored pills.
+function renderSources(src) {
+  if (!src) return '<span class="muted mono" style="font-size:11px">—</span>';
+  const SRC_LABEL = { 'mitre-attack': 'MITRE ATT&CK', 'malpedia': 'Malpedia' };
+  const SRC_COLOR = { 'mitre-attack': 'cyan',         'malpedia': 'amber' };
+  return src.split('+').map(s => {
+    const k = s.trim().toLowerCase();
+    const label = SRC_LABEL[k] || s;
+    const color = SRC_COLOR[k] || 'violet';
+    return `<span class="pill-bright ${color}" style="margin:0 3px 3px 0;display:inline-block">${label}</span>`;
+  }).join('');
+}
+
+async function load() {
+  try {
+    const a = await H.get(`/api/actors/${encodeURIComponent(actorId)}`);
+    H.$("#actor-out").innerHTML = render(a);
+    // Fire-and-forget CVE lookup — non-blocking, populates a sibling block
+    loadLinkedCves();
+  } catch (e) {
+    H.$("#actor-out").innerHTML = `<div class="callout danger">${H.escapeHtml(e.message)}</div>`;
+  }
+}
+
+async function loadLinkedCves() {
+  let cves;
+  try {
+    const r = await H.get(`/api/cves?actor_id=${encodeURIComponent(actorId)}&limit=100`);
+    cves = r.items || [];
+  } catch (e) { return; }
+
+  let host = H.$("#actor-cves");
+  if (!host) {
+    host = document.createElement("div");
+    host.id = "actor-cves";
+    host.style.marginTop = "20px";
+    H.$("#actor-out").appendChild(host);
+  }
+
+  if (!cves.length) {
+    host.innerHTML = `
+      <div class="panel" style="border-left:3px solid var(--acc-violet)">
+        <div class="panel-head"><h3>Linked CVEs</h3></div>
+        <div class="panel-body">
+          <p class="muted mono" style="font-size:11px;line-height:1.6">
+            No CVE links yet for this actor. Links are auto-created when:<br>
+            • A feed item mentions both this actor (or alias) and a CVE-ID<br>
+            • An OTX pulse tags both an adversary and CVE-IDs<br>
+            Visit <a href="/cves" style="color:var(--acc-cyan)">/cves</a> and click <strong>Discover CVEs from existing feeds</strong> to scan your feed history.
+          </p>
+        </div>
+      </div>`;
+    return;
+  }
+
+  const sevColor = sev => ({
+    CRITICAL: "red", HIGH: "amber", MEDIUM: "cyan", LOW: "violet"
+  })[sev] || "violet";
+
+  const rows = cves.map(c => {
+    const score = c.cvss3_score != null
+      ? `<strong style="color:var(--acc-${sevColor(c.cvss3_severity)})">${c.cvss3_score.toFixed(1)}</strong>`
+      : '<span class="muted mono">—</span>';
+    const flags = [];
+    if (c.kev)            flags.push('<span class="pill-bright red" style="font-size:9px;font-family:var(--ff-mono)">KEV</span>');
+    if (c.kev_ransomware) flags.push('<span class="pill-bright magenta" style="font-size:9px;font-family:var(--ff-mono)">RANSOM</span>');
+    const desc = (c.description || "").slice(0, 140) + ((c.description || "").length > 140 ? "…" : "");
+    return `
+      <tr style="border-bottom:1px solid var(--line-1)">
+        <td style="padding:6px 10px;vertical-align:top">
+          <a href="https://nvd.nist.gov/vuln/detail/${encodeURIComponent(c.cve_id)}" target="_blank" rel="noopener" style="color:var(--acc-cyan);text-decoration:none;font-family:var(--ff-mono);font-size:11px;font-weight:700">${H.escapeHtml(c.cve_id)}</a>
+        </td>
+        <td style="padding:6px 10px;vertical-align:top;font-family:var(--ff-mono);font-size:12px">${score}</td>
+        <td style="padding:6px 10px;vertical-align:top;font-size:11px;color:var(--fg-1);max-width:480px;line-height:1.4">${H.escapeHtml(desc) || '<span class="muted mono">unenriched</span>'}</td>
+        <td style="padding:6px 10px;vertical-align:top">${flags.join(' ')}</td>
+      </tr>`;
+  }).join("");
+
+  host.innerHTML = `
+    <div class="panel" style="border-left:3px solid var(--acc-violet)">
+      <div class="panel-head">
+        <h3>Linked CVEs</h3>
+        <div class="grow"></div>
+        <span class="muted mono" style="font-size:10px;letter-spacing:0.12em;text-transform:uppercase">${cves.length} vulnerabilities · evidence from feeds / OTX</span>
+      </div>
+      <div class="panel-body" style="padding:0">
+        <table style="width:100%;border-collapse:collapse">
+          <thead>
+            <tr style="background:var(--bg-1);border-bottom:1px solid var(--line-1)">
+              <th style="text-align:left;padding:8px 10px;font:700 10px/1 var(--ff-mono);letter-spacing:0.12em;text-transform:uppercase;color:var(--fg-2)">CVE-ID</th>
+              <th style="text-align:left;padding:8px 10px;font:700 10px/1 var(--ff-mono);letter-spacing:0.12em;text-transform:uppercase;color:var(--fg-2)">Score</th>
+              <th style="text-align:left;padding:8px 10px;font:700 10px/1 var(--ff-mono);letter-spacing:0.12em;text-transform:uppercase;color:var(--fg-2)">Description</th>
+              <th style="text-align:left;padding:8px 10px;font:700 10px/1 var(--ff-mono);letter-spacing:0.12em;text-transform:uppercase;color:var(--fg-2)">Flags</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </div>`;
+}
+
+function pillAliases(list) {
+  return (list || []).map((a, i) =>
+    `<span class="pill-bright ${ALIAS_COLORS[i % ALIAS_COLORS.length]}" style="margin:0 4px 4px 0;display:inline-block">${H.escapeHtml(a)}</span>`
+  ).join('');
+}
+
+function render(a) {
+  const aliases = a.aliases || [];
+  const ttps = a.ttps || [];
+  const software = a.software || [];
+  const refs = a.external_refs || [];
+  const iocs = a.iocs || [];
+  const sectors = a.target_sectors || [];
+  const countries = a.target_countries || [];
+  const families = a.malware_families || [];
+  const malpedia = a.malpedia_extra || {};
+
+  // CVEs from description text, external refs, and dedicated CVE IOCs
+  const cveSet = new Set();
+  // (1) IOCs already typed as 'cve' — populated by OTX importer if configured
+  iocs.forEach(i => { if (i.ioc_type === "cve") cveSet.add(i.ioc_value); });
+  // (2) The actor's long-form description text — MITRE descriptions
+  //     frequently contain phrases like "exploited CVE-2017-0144 to..."
+  const descText = (a.description || "");
+  (descText.match(/CVE-\d{4}-\d{4,7}/gi) || []).forEach(c => cveSet.add(c.toUpperCase()));
+  // (3) External references — sometimes CVE-named via external_id field
+  refs.forEach(r => {
+    const text = (r.external_id || "") + " " + (r.description || "") + " " + (r.url || "");
+    const matches = text.match(/CVE-\d{4}-\d{4,7}/gi) || [];
+    matches.forEach(c => cveSet.add(c.toUpperCase()));
+  });
+  const cves = Array.from(cveSet).sort();
+
+  // Group IOCs by type, excluding CVEs (handled above)
+  const iocByType = {};
+  iocs.forEach(i => {
+    if (i.ioc_type === "cve") return;
+    iocByType[i.ioc_type] = iocByType[i.ioc_type] || [];
+    iocByType[i.ioc_type].push(i);
+  });
+
+  // Reports: prefer ones with URLs
+  const reports = refs.filter(r => r.url);
+
+  return `
+    <a href="/actors" class="muted mono" style="font-size:11px;letter-spacing:0.1em;text-transform:uppercase;color:var(--acc-cyan)">← Back to encyclopedia</a>
+
+    <h1 class="h-section mt-4" style="color:var(--fg-0)">${H.escapeHtml(a.name)}</h1>
+
+    <!-- Aliases -->
+    ${aliases.length ? `
+      <div class="mt-3">
+        <div style="font:700 10px/1 var(--ff-mono);letter-spacing:0.14em;text-transform:uppercase;color:var(--acc-cyan);margin-bottom:8px">
+          Aliases · ${aliases.length}
+        </div>
+        <div>${pillAliases(aliases)}</div>
+      </div>
+    ` : ''}
+
+    <!-- Quick metadata strip -->
+    <div class="stat-row mt-4">
+      ${a.origin_country ? `
+        <div class="stat hit">
+          <span class="label">Origin</span>
+          <span class="value" style="font-size:18px">${H.escapeHtml(a.origin_country)}</span>
+        </div>` : ''}
+      ${a.suspected_origin ? `
+        <div class="stat warn-stat">
+          <span class="label">Sponsor / suspected</span>
+          <span class="value" style="font-size:14px">${H.escapeHtml(a.suspected_origin)}</span>
+        </div>` : ''}
+      ${a.motivation ? `
+        <div class="stat muted-stat">
+          <span class="label">Motivation</span>
+          <span class="value" style="font-size:14px">${H.escapeHtml(a.motivation)}</span>
+        </div>` : ''}
+      ${a.first_seen ? `
+        <div class="stat">
+          <span class="label">First seen</span>
+          <span class="value" style="font-size:14px">${H.escapeHtml(a.first_seen)}</span>
+        </div>` : ''}
+      <div class="stat danger">
+        <span class="label">Sources</span>
+        <span class="value" style="font-size:13px">${renderSources(a.source_dataset)}</span>
+      </div>
+    </div>
+
+    <!-- DESCRIPTION (prominent) — single merged paragraph in italic -->
+    <div class="panel mt-5" style="border-left:3px solid var(--acc-cyan)">
+      <div class="panel-head">
+        <h3>Description</h3>
+        <div class="grow"></div>
+        ${malpedia.malpedia_url ? `<a href="${H.escapeHtml(malpedia.malpedia_url)}" target="_blank" class="btn tiny ghost">Open on Malpedia →</a>` : ''}
+      </div>
+      <div class="panel-body">
+        ${(() => {
+          const mitreDesc    = (a.description || '').trim();
+          const malpediaDesc = (malpedia.description_malpedia || '').trim();
+
+          // Merge logic: if both exist and aren't substring duplicates, concatenate
+          // them as one flowing italic paragraph. If only one exists, show that.
+          let merged = '';
+          if (mitreDesc && malpediaDesc) {
+            // De-dupe: if Malpedia desc is contained in MITRE desc (or vice versa), pick the longer one
+            if (mitreDesc.includes(malpediaDesc)) {
+              merged = mitreDesc;
+            } else if (malpediaDesc.includes(mitreDesc)) {
+              merged = malpediaDesc;
+            } else {
+              // Two distinct descriptions — merge with a sentence break.
+              const mitreClean = mitreDesc.replace(/\s+$/, '');
+              const sep = /[.!?]$/.test(mitreClean) ? ' ' : '. ';
+              merged = mitreClean + sep + malpediaDesc;
+            }
+          } else {
+            merged = mitreDesc || malpediaDesc;
+          }
+
+          if (!merged) {
+            return '<div class="muted mono" style="font-size:13px">No description available. Run <strong>Import MITRE ATT&amp;CK</strong> or <strong>Enrich with Malpedia</strong> on the encyclopedia page to populate.</div>';
+          }
+          return `
+            <p style="font-style:italic;line-height:1.85;color:var(--fg-0);font-size:14px;margin:0;text-align:justify">
+              ${H.escapeHtml(merged)}
+            </p>
+          `;
+        })()}
+      </div>
+    </div>
+
+    <!-- DIAMOND MODEL (4 vertices: Adversary · Capability · Infrastructure · Victim) -->
+    <div class="panel mt-5" style="border-left:3px solid var(--acc-violet)">
+      <div class="panel-head">
+        <h3>Diamond Model</h3>
+        <div class="grow"></div>
+        <span class="muted mono" style="font-size:10px;letter-spacing:0.14em;text-transform:uppercase;color:var(--fg-2)">Adversary · Capability · Infrastructure · Victim</span>
+      </div>
+      <div class="panel-body">
+        <p class="muted mono mb-4" style="font-size:11px;line-height:1.6">
+          Every intrusion has an <strong>adversary</strong> deploying a <strong>capability</strong> over some <strong>infrastructure</strong> against a <strong>victim</strong>. The four vertices are connected to the central event — click any artifact inside a vertex to pivot deeper.
+        </p>
+        ${(() => {
+          // Pre-compute the four vertices
+          const infraIocs = iocs.filter(i => ['ipv4','ipv6','domain','url'].includes(i.ioc_type));
+          const hashIocs  = iocs.filter(i => ['md5','sha1','sha256','sha512'].includes(i.ioc_type));
+
+          // Top 5 of each infrastructure type for the compact view
+          const topByType = (type, n=4) => infraIocs.filter(i => i.ioc_type === type).slice(0, n);
+          const topIps     = topByType('ipv4');
+          const topDomains = topByType('domain');
+          const topUrls    = topByType('url');
+
+          // Distinct sources contributing capability data
+          const capSources = new Set();
+          families.forEach(f => (f.sources || []).forEach(s => capSources.add(s)));
+
+          const vertex = (color, label, icon, count, bodyHtml) => `
+            <div class="diamond-vertex" style="
+                position:relative;
+                border:1px solid var(--line-1);
+                border-left:3px solid var(--${color});
+                background:var(--bg-1);
+                padding:14px 16px;
+                min-height:160px;
+            ">
+              <div class="row" style="align-items:center;gap:6px;margin-bottom:8px">
+                <span style="color:var(--${color});font-size:14px">${icon}</span>
+                <span style="font:700 10px/1 var(--ff-mono);letter-spacing:0.16em;text-transform:uppercase;color:var(--${color})">${label}</span>
+                <div class="grow"></div>
+                ${count != null ? `<span class="pill-bright ${color === 'red' ? 'red' : color.replace('acc-','')}" style="font-size:9px">${count}</span>` : ''}
+              </div>
+              ${bodyHtml}
+            </div>
+          `;
+
+          // ADVERSARY vertex
+          const adversaryBody = `
+            <div style="font-size:14px;font-weight:700;color:var(--fg-0);margin-bottom:4px">${H.escapeHtml(a.name)}</div>
+            ${aliases.length ? `<div style="font-size:11px;color:var(--fg-2);line-height:1.5;font-family:var(--ff-mono)">aka ${aliases.slice(0, 4).map(x => H.escapeHtml(x)).join(', ')}${aliases.length > 4 ? `<span style="color:var(--acc-violet)"> +${aliases.length-4}</span>` : ''}</div>` : ''}
+            <div class="row gap-2 mt-3" style="flex-wrap:wrap">
+              ${a.origin_country ? `<span class="pill-bright cyan" style="font-size:10px">${H.escapeHtml(a.origin_country)}</span>` : ''}
+              ${a.suspected_origin && a.suspected_origin !== a.origin_country ? `<span class="pill-bright amber" style="font-size:10px">${H.escapeHtml(a.suspected_origin)}</span>` : ''}
+              ${(a.motivation || []).slice(0, 2).map(m => `<span class="pill-bright magenta" style="font-size:10px">${H.escapeHtml(m)}</span>`).join('')}
+            </div>
+          `;
+
+          // CAPABILITY vertex
+          const capabilityBody = families.length ? `
+            <div style="display:flex;flex-direction:column;gap:4px">
+              ${families.slice(0, 5).map(f => `
+                <div style="display:flex;align-items:center;gap:6px;font-size:12px">
+                  <a href="/stealers/${encodeURIComponent(f.id)}" style="color:var(--acc-amber);font-family:var(--ff-mono);text-decoration:none;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${H.escapeHtml(f.common_name || f.id)}</a>
+                </div>
+              `).join('')}
+              ${families.length > 5 ? `<div style="font-size:11px;color:var(--acc-amber);font-family:var(--ff-mono);margin-top:2px">+${families.length - 5} more families</div>` : ''}
+            </div>
+            ${ttps.length ? `<div class="muted mono mt-3" style="font-size:10px">+ ${ttps.length} MITRE TTP${ttps.length === 1 ? '' : 's'}</div>` : ''}
+          ` : `<div class="muted mono" style="font-size:11px;line-height:1.6">No malware families attributed yet. Run <strong style="color:var(--acc-amber)">Enrich with Malpedia</strong> on <a href="/actors" style="color:var(--acc-cyan)">/actors</a> to populate.</div>`;
+
+          // INFRASTRUCTURE vertex
+          const renderInfraCol = (label, color, items, type) => items.length ? `
+            <div style="margin-bottom:6px">
+              <div style="font:700 9px/1 var(--ff-mono);letter-spacing:0.14em;text-transform:uppercase;color:var(--${color});margin-bottom:3px">${label} · ${items.length}</div>
+              ${items.slice(0, 3).map(i => `
+                <div style="font-family:var(--ff-mono);font-size:11px;color:var(--fg-0);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.5">
+                  <a href="/enrich?type=${encodeURIComponent(type)}&value=${encodeURIComponent(i.ioc_value)}" style="color:var(--acc-${color === 'cyan' ? 'cyan' : color === 'lime' ? 'lime' : 'amber'});text-decoration:none">${H.escapeHtml(i.ioc_value)}</a>
+                </div>
+              `).join('')}
+            </div>
+          ` : '';
+          const infrastructureBody = infraIocs.length || hashIocs.length ? `
+            ${renderInfraCol('IPs', 'cyan', topIps, 'ip')}
+            ${renderInfraCol('Domains', 'lime', topDomains, 'domain')}
+            ${renderInfraCol('URLs', 'amber', topUrls, 'url')}
+            ${hashIocs.length ? `<div class="muted mono mt-2" style="font-size:10px">+ ${hashIocs.length} file hash${hashIocs.length === 1 ? '' : 'es'}</div>` : ''}
+          ` : `<div class="muted mono" style="font-size:11px;line-height:1.6">No infrastructure attributed yet. Run <strong style="color:var(--acc-cyan)">Pull IOCs from Maltrail</strong> or <strong style="color:var(--acc-magenta)">Pull IOCs from OTX</strong> on <a href="/actors" style="color:var(--acc-cyan)">/actors</a>.</div>`;
+
+          // VICTIM vertex
+          const victimBody = sectors.length || countries.length ? `
+            ${sectors.length ? `
+              <div style="margin-bottom:8px">
+                <div style="font:700 9px/1 var(--ff-mono);letter-spacing:0.14em;text-transform:uppercase;color:var(--acc-magenta);margin-bottom:4px">Sectors · ${sectors.length}</div>
+                <div>
+                  ${sectors.slice(0, 5).map(s => `<span class="pill-bright magenta" style="font-size:10px;margin:0 3px 3px 0;display:inline-block">${H.escapeHtml(s)}</span>`).join('')}
+                  ${sectors.length > 5 ? `<span class="muted mono" style="font-size:10px">+${sectors.length - 5}</span>` : ''}
+                </div>
+              </div>` : ''}
+            ${countries.length ? `
+              <div>
+                <div style="font:700 9px/1 var(--ff-mono);letter-spacing:0.14em;text-transform:uppercase;color:var(--acc-violet);margin-bottom:4px">Countries · ${countries.length}</div>
+                <div>
+                  ${countries.slice(0, 6).map(c => `<span class="pill-bright violet" style="font-size:10px;margin:0 3px 3px 0;display:inline-block">${H.escapeHtml(c)}</span>`).join('')}
+                  ${countries.length > 6 ? `<span class="muted mono" style="font-size:10px">+${countries.length - 6}</span>` : ''}
+                </div>
+              </div>` : ''}
+          ` : `<div class="muted mono" style="font-size:11px;line-height:1.6">No targeting data on file. Usually populated from MITRE ATT&amp;CK.</div>`;
+
+          // Render as a 2D rhombus — Adversary (N), Capability (E),
+          // Victim (S), Infrastructure (W). Below 760px viewport we fall
+          // back to a vertical stack so it stays readable on mobile.
+          //
+          // The diamond container is a fixed-aspect square. Each vertex
+          // card is absolutely positioned and translated to center itself
+          // on its compass point. An SVG overlay draws the 4 connecting
+          // lines underneath the cards using the canonical Diamond Model
+          // relationships:
+          //    N (Adversary)   ─ uses ─→  E (Capability)
+          //    E (Capability)  ─ runs on→ S (Victim)   (capability → target)
+          //    W (Infrastructure) ─ hosts → E (Capability) [meta-feature edge]
+          //    Adversary ↔ Infrastructure ↔ Victim are the implicit meta-edges
+          //
+          // We draw all 4 perimeter edges to form the visual diamond shape.
+          // Lines deliberately stop ~25px short of each card so the cards
+          // appear "linked" rather than "stabbed".
+          return `
+            <style>
+              .diamond-wrap {
+                position: relative;
+                width: 100%;
+                max-width: 920px;
+                margin: 8px auto 12px;
+                aspect-ratio: 1 / 1;
+              }
+              .diamond-wrap > svg.diamond-edges {
+                position: absolute;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                pointer-events: none;
+                z-index: 0;
+              }
+              .diamond-wrap > .diamond-vertex-pos {
+                position: absolute;
+                width: 36%;
+                z-index: 1;
+              }
+              /* Compass positions: center each card on its N/E/S/W point.
+                 Translate by -50% to anchor by center, then push outward
+                 to the edge of the square. */
+              .diamond-wrap > .vx-n  { top:  0;    left: 50%; transform: translate(-50%, 0); }
+              .diamond-wrap > .vx-e  { top:  50%;  right: 0;  transform: translate(0, -50%); }
+              .diamond-wrap > .vx-s  { bottom: 0;  left: 50%; transform: translate(-50%, 0); }
+              .diamond-wrap > .vx-w  { top:  50%;  left: 0;   transform: translate(0, -50%); }
+              /* Center marker — the conceptual "intrusion event" */
+              .diamond-wrap > .diamond-center {
+                position: absolute;
+                top: 50%; left: 50%;
+                transform: translate(-50%, -50%);
+                width: 12px; height: 12px;
+                background: var(--red-hot, var(--red));
+                border-radius: 50%;
+                box-shadow: 0 0 0 4px rgba(255,40,40,0.15), 0 0 16px rgba(255,40,40,0.4);
+                z-index: 2;
+                pointer-events: none;
+              }
+              .diamond-wrap > .diamond-center-label {
+                position: absolute;
+                top: 50%; left: 50%;
+                transform: translate(-50%, calc(-50% + 18px));
+                font: 700 9px/1 var(--ff-mono);
+                letter-spacing: 0.16em;
+                text-transform: uppercase;
+                color: var(--fg-2);
+                white-space: nowrap;
+                z-index: 2;
+                pointer-events: none;
+                background: var(--bg-0);
+                padding: 2px 6px;
+              }
+              /* Narrow viewports: collapse to vertical stack */
+              @media (max-width: 760px) {
+                .diamond-wrap {
+                  aspect-ratio: auto;
+                  max-width: 100%;
+                }
+                .diamond-wrap > svg.diamond-edges,
+                .diamond-wrap > .diamond-center,
+                .diamond-wrap > .diamond-center-label {
+                  display: none;
+                }
+                .diamond-wrap > .diamond-vertex-pos {
+                  position: static;
+                  width: 100%;
+                  transform: none;
+                  margin-bottom: 12px;
+                }
+              }
+            </style>
+            <div class="diamond-wrap">
+              <!-- SVG perimeter — 4 lines forming the diamond shape.
+                   viewBox is 100x100 so we can use percentages. We start
+                   each line ~7 units inside each compass point so they
+                   don't visually overlap the vertex cards. -->
+              <svg class="diamond-edges" viewBox="0 0 100 100" preserveAspectRatio="none">
+                <!-- N → E edge (Adversary uses Capability) -->
+                <line x1="50" y1="14" x2="86" y2="50"
+                      stroke="var(--acc-violet)" stroke-width="0.5"
+                      stroke-dasharray="1.4 1.4" opacity="0.55" />
+                <!-- E → S edge (Capability targets Victim) -->
+                <line x1="86" y1="50" x2="50" y2="86"
+                      stroke="var(--acc-violet)" stroke-width="0.5"
+                      stroke-dasharray="1.4 1.4" opacity="0.55" />
+                <!-- S → W edge (Victim attacked via Infrastructure) -->
+                <line x1="50" y1="86" x2="14" y2="50"
+                      stroke="var(--acc-violet)" stroke-width="0.5"
+                      stroke-dasharray="1.4 1.4" opacity="0.55" />
+                <!-- W → N edge (Infrastructure controlled by Adversary) -->
+                <line x1="14" y1="50" x2="50" y2="14"
+                      stroke="var(--acc-violet)" stroke-width="0.5"
+                      stroke-dasharray="1.4 1.4" opacity="0.55" />
+                <!-- Subtle inner cross to emphasize the "event" center -->
+                <line x1="50" y1="20" x2="50" y2="80"
+                      stroke="var(--line-1)" stroke-width="0.3" opacity="0.4" />
+                <line x1="20" y1="50" x2="80" y2="50"
+                      stroke="var(--line-1)" stroke-width="0.3" opacity="0.4" />
+              </svg>
+
+              <!-- N: Adversary -->
+              <div class="diamond-vertex-pos vx-n">
+                ${vertex('acc-cyan', 'Adversary', '◆', null, adversaryBody)}
+              </div>
+              <!-- E: Capability -->
+              <div class="diamond-vertex-pos vx-e">
+                ${vertex('acc-amber', 'Capability', '⚒', families.length || null, capabilityBody)}
+              </div>
+              <!-- S: Victim -->
+              <div class="diamond-vertex-pos vx-s">
+                ${vertex('acc-magenta', 'Victim', '⊕', (sectors.length + countries.length) || null, victimBody)}
+              </div>
+              <!-- W: Infrastructure -->
+              <div class="diamond-vertex-pos vx-w">
+                ${vertex('acc-lime', 'Infrastructure', '◉', infraIocs.length + hashIocs.length || null, infrastructureBody)}
+              </div>
+
+              <!-- Center marker representing the intrusion event itself -->
+              <div class="diamond-center" title="Intrusion event"></div>
+              <div class="diamond-center-label">event</div>
+            </div>
+          `;
+        })()}
+      </div>
+    </div>
+
+    <!-- ASSOCIATED MALWARE FAMILIES (Malpedia) -->
+    <div class="panel mt-5" style="border-left:3px solid var(--acc-amber)">
+      <div class="panel-head">
+        <h3>Associated malware families · ${families.length}</h3>
+        <div class="grow"></div>
+        <span class="pill-bright amber">via Malpedia</span>
+      </div>
+      <div class="panel-body">
+        ${families.length === 0 ? `
+          <div class="callout warn">No malware families attributed yet. Run <strong>Enrich with Malpedia</strong> on the encyclopedia page to populate this.</div>
+        ` : (() => {
+            // Group by platform
+            const PLATFORM_LABEL = { win: 'Windows', elf: 'Linux', osx: 'macOS', apk: 'Android', ios: 'iOS', symbian: 'Symbian', js: 'JavaScript', other: 'Other' };
+            const PLATFORM_COLOR = { win: 'cyan', elf: 'lime', osx: 'mint', apk: 'amber', ios: 'magenta', other: 'violet' };
+            const byPlatform = {};
+            families.forEach(f => {
+              const p = f.platform || 'other';
+              byPlatform[p] = byPlatform[p] || [];
+              byPlatform[p].push(f);
+            });
+            return Object.entries(byPlatform).map(([platform, list]) => `
+              <div class="tech-cat" style="border-left-color:var(--acc-${PLATFORM_COLOR[platform] || 'violet'})">
+                <div class="cat-name" style="color:var(--acc-${PLATFORM_COLOR[platform] || 'violet'})">${H.escapeHtml(PLATFORM_LABEL[platform] || platform)} · ${list.length}</div>
+                <div class="chips">
+                  ${list.map(f => `
+                    <a href="${H.escapeHtml(f.malpedia_url)}" target="_blank" class="pill-bright ${PLATFORM_COLOR[platform] || 'violet'}"
+                       style="text-decoration:none" title="${H.escapeHtml((f.description || '').slice(0, 200))}">
+                      ${H.escapeHtml(f.common_name)}
+                    </a>
+                  `).join('')}
+                </div>
+              </div>
+            `).join('');
+          })()}
+      </div>
+    </div>
+
+    <!-- Targeting (sectors + countries) -->
+    ${(sectors.length || countries.length) ? `
+    <div class="mosaic mt-5">
+      <div class="panel">
+        <div class="panel-head"><h3>Target sectors · ${sectors.length}</h3></div>
+        <div class="panel-body">
+          ${sectors.length
+            ? `<div>${sectors.map((s, i) => `<span class="pill-bright ${ALIAS_COLORS[i % ALIAS_COLORS.length]}" style="margin:0 4px 4px 0;display:inline-block">${H.escapeHtml(s)}</span>`).join('')}</div>`
+            : '<span class="muted mono">—</span>'}
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h3>Target countries · ${countries.length}</h3></div>
+        <div class="panel-body">
+          ${countries.length
+            ? `<div>${countries.map((c, i) => `<span class="pill-bright ${ALIAS_COLORS[i % ALIAS_COLORS.length]}" style="margin:0 4px 4px 0;display:inline-block">${H.escapeHtml(c)}</span>`).join('')}</div>`
+            : '<span class="muted mono">—</span>'}
+        </div>
+      </div>
+    </div>` : ''}
+
+    <!-- IOCs (multi-source: OTX + maltrail + future) -->
+    ${(() => {
+      // Build per-source counts for the badge strip
+      const srcCounts = {};
+      iocs.forEach(i => {
+        const s = (i.source || 'unknown').toLowerCase();
+        // Normalize "maltrail (apt_lazarus.txt)" → "maltrail"
+        const base = s.includes('maltrail') ? 'maltrail'
+                   : s.includes('otx') ? 'otx'
+                   : s;
+        srcCounts[base] = (srcCounts[base] || 0) + 1;
+      });
+      const srcBadges = Object.entries(srcCounts).map(([s, n]) => {
+        const colorMap = { 'otx': 'magenta', 'maltrail': 'cyan', 'threatfox': 'amber' };
+        const labelMap = { 'otx': 'AlienVault OTX', 'maltrail': 'Maltrail', 'threatfox': 'ThreatFox' };
+        const color = colorMap[s] || 'violet';
+        const label = labelMap[s] || s.toUpperCase();
+        return `<span class="pill-bright ${color}" style="margin-left:6px">${label} · ${n}</span>`;
+      }).join('');
+      const totalCount = Object.values(iocByType).reduce((n, l) => n + l.length, 0);
+      return `
+    <div class="panel mt-5" style="border-left:3px solid var(--acc-magenta)">
+      <div class="panel-head">
+        <h3>Attributed IOCs · ${totalCount}</h3>
+        <div class="grow"></div>
+        ${srcBadges}
+        <button class="btn tiny ghost" onclick="openAdmiraltyLegend()" style="margin-left:8px;font-size:10px;letter-spacing:0.08em" title="What do the A1/B2/D4 codes next to each IOC mean?">? Scoring</button>
+      </div>
+      <div class="panel-body flush">
+        ${Object.keys(iocByType).length === 0
+          ? '<div class="panel-body"><div class="callout warn">No IOCs attributed yet. Run <strong style="color:var(--acc-cyan)">Pull IOCs from Maltrail</strong> (no key needed) or <strong style="color:var(--acc-magenta)">Pull IOCs from OTX</strong> (requires OTX API key) on the encyclopedia page.</div></div>'
+          : Object.entries(iocByType).map(([type, list]) => `
+              <div class="panel-body" style="border-bottom:1px solid var(--line-0)">
+                <div class="result-header" style="margin-top:0">
+                  <span class="title">${H.escapeHtml(type)}</span>
+                  <span class="count">${list.length}</span>
+                </div>
+                <div class="find-list" style="max-height:240px;overflow:auto">
+                  ${list.slice(0, 200).map(i => {
+                    const src = (i.source || '').toLowerCase();
+                    const srcPill = src.includes('maltrail')
+                      ? '<span class="pill-bright cyan" style="font-size:9px;letter-spacing:0.1em;margin-left:auto">MALTRAIL</span>'
+                      : src.includes('otx')
+                      ? '<span class="pill-bright magenta" style="font-size:9px;letter-spacing:0.1em;margin-left:auto">OTX</span>'
+                      : src ? `<span class="pill-bright violet" style="font-size:9px;letter-spacing:0.1em;margin-left:auto">${H.escapeHtml(src.toUpperCase().slice(0,15))}</span>` : '';
+                    const refLink = i.source_ref
+                      ? `<a href="${H.escapeHtml(i.source_ref)}" target="_blank" class="btn tiny ghost" style="padding:1px 6px;font-size:10px;margin-left:6px" title="Open reference">↗</a>`
+                      : '';
+                    // Admiralty Code grade — letter+digit per book Chapter 14.
+                    // Letter = source reliability ceiling × artifact-type baseline.
+                    // Digit = artifact-type credibility baseline.
+                    // Hover for the full plain-English explanation; click the
+                    // header's "?" button for the full legend.
+                    const adm = i.admiralty || {};
+                    const admPill = adm.code
+                      ? `<span class="pill-bright ${adm.color}" style="font-size:9px;letter-spacing:0.1em;margin-left:6px;font-family:var(--ff-mono);cursor:help" title="${H.escapeHtml(adm.code)} · ${H.escapeHtml(adm.reliability_label)} / ${H.escapeHtml(adm.credibility_label)} — ${H.escapeHtml(adm.rationale || '')}">${adm.code}</span>`
+                      : '';
+                    return `
+                    <div class="find-row magenta">
+                      <a href="/enrich?type=${encodeURIComponent(i.ioc_type)}&value=${encodeURIComponent(i.ioc_value)}"
+                         style="color:var(--fg-0);font-weight:600;word-break:break-all">${H.escapeHtml(i.ioc_value)}</a>
+                      ${refLink}
+                      ${srcPill}
+                      ${admPill}
+                    </div>
+                  `;}).join('')}
+                  ${list.length > 200 ? `<div class="muted mono mt-2">+${list.length - 200} more</div>` : ''}
+                </div>
+              </div>
+            `).join('')}
+      </div>
+    </div>
+      `;
+    })()}
+
+    <!-- Related vulnerabilities -->
+    <div class="panel mt-5" style="border-left:3px solid var(--acc-violet)">
+      <div class="panel-head"><h3>Related vulnerabilities · ${cves.length}</h3></div>
+      <div class="panel-body">
+        ${cves.length === 0
+          ? '<div class="callout info">No CVEs catalogued for this actor.</div>'
+          : `<div>${cves.map(c => `
+              <a href="https://nvd.nist.gov/vuln/detail/${H.escapeHtml(c)}" target="_blank"
+                 class="pill-bright red" style="text-decoration:none;margin:0 4px 4px 0;display:inline-block">${H.escapeHtml(c)}</a>
+            `).join('')}</div>`}
+      </div>
+    </div>
+
+    <!-- TTPs + Software (MITRE) -->
+    <div class="mosaic mt-5">
+      <div class="panel span-2" style="border-left:3px solid var(--acc-amber)">
+        <div class="panel-head"><h3>Tactics, Techniques &amp; Procedures · ${ttps.length}</h3></div>
+        <div class="panel-body" style="max-height:500px;overflow:auto">
+          ${ttps.length
+            ? ttps.map(t => `<div class="find-row amber" style="margin-bottom:3px">${H.escapeHtml(t)}</div>`).join('')
+            : '<div class="callout info">No TTPs catalogued.</div>'}
+        </div>
+      </div>
+      <div class="panel" style="border-left:3px solid var(--acc-lime)">
+        <div class="panel-head"><h3>MITRE software · ${software.length}</h3></div>
+        <div class="panel-body">
+          ${software.length
+            ? `<div>${software.map(s => `<span class="pill-bright lime" style="margin:0 4px 4px 0;display:inline-block">${H.escapeHtml(s)}</span>`).join('')}</div>`
+            : '<div class="muted mono">No associated software.</div>'}
+        </div>
+      </div>
+    </div>
+
+    <!-- Reports & references -->
+    <div class="panel mt-5" style="border-left:3px solid var(--acc-cyan)">
+      <div class="panel-head"><h3>Reports &amp; references · ${reports.length}</h3></div>
+      <div class="panel-body flush">
+        ${reports.length === 0
+          ? '<div class="panel-body"><div class="callout info">No external references catalogued.</div></div>'
+          : `<table class="tbl">
+              <thead><tr>
+                <th style="width:120px">Date</th>
+                <th style="width:160px">Source</th>
+                <th>Title / link</th>
+              </tr></thead>
+              <tbody>
+                ${reports.slice(0, 100).map(r => `
+                  <tr>
+                    <td style="color:var(--acc-violet);font-family:var(--ff-mono);font-size:11px">${H.escapeHtml(r.external_id || '—')}</td>
+                    <td><span class="pill-bright cyan">${H.escapeHtml(r.source || '')}</span></td>
+                    <td>
+                      ${r.description ? `<div style="color:var(--fg-0);margin-bottom:4px">${H.escapeHtml(r.description.slice(0, 200))}</div>` : ''}
+                      ${r.url ? `<a href="${H.escapeHtml(r.url)}" target="_blank"
+                                  style="color:var(--acc-lime);font-family:var(--ff-mono);font-size:11px;word-break:break-all">${H.escapeHtml(r.url.slice(0, 110))}${r.url.length > 110 ? '…' : ''}</a>` : ''}
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+            ${reports.length > 100 ? `<div class="panel-body muted mono">+${reports.length - 100} more references not shown</div>` : ''}`}
+      </div>
+    </div>
+  `;
+}
+
+load();
+</script>
+{% endblock %}

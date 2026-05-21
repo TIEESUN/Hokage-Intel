@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% block title %}Infostealer — Hokage Intel{% endblock %}
+{% block content %}
+
+<div id="detail-host"><div class="muted mono">Loading…</div></div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+const ALIAS_COLORS = ['cyan', 'lime', 'amber', 'magenta', 'violet', 'mint', 'pink', 'azure'];
+
+function pillAliases(list) {
+  if (!list || !list.length) return '<span class="muted mono">—</span>';
+  return list.map((a, i) =>
+    `<span class="pill-bright ${ALIAS_COLORS[i % ALIAS_COLORS.length]}" style="margin:0 4px 4px 0;display:inline-block">${H.escapeHtml(a)}</span>`
+  ).join('');
+}
+
+function sourceBadge(s) {
+  const map = {
+    'maltrail':  { label: 'MALTRAIL',  color: 'cyan' },
+    'threatfox': { label: 'THREATFOX', color: 'amber' },
+    'malpedia':  { label: 'MALPEDIA',  color: 'violet' },
+    'rstcloud':  { label: 'RST CLOUD', color: 'lime' },
+  };
+  const cfg = map[s] || { label: s.toUpperCase(), color: 'violet' };
+  return `<span class="pill-bright ${cfg.color}" style="font-size:9px;letter-spacing:0.1em">${cfg.label}</span>`;
+}
+
+function copyButton(text) {
+  // Returns an inline copy button that copies the given indicator
+  const safe = text.replace(/'/g, "\\'");
+  return `<button class="btn tiny ghost" style="padding:1px 6px;font-size:10px;margin-left:6px" onclick="navigator.clipboard.writeText('${safe}');this.textContent='✓'" title="Copy">⎘</button>`;
+}
+
+function renderIocBlock(label, type, iocs, color) {
+  if (!iocs || !iocs.length) {
+    return `
+      <div class="panel mb-4">
+        <div class="panel-head"><h3>${label} <span class="muted mono" style="font-size:11px">· 0</span></h3></div>
+        <div class="panel-body"><div class="muted mono">No ${label.toLowerCase()} on file. Try running an import.</div></div>
+      </div>
+    `;
+  }
+  const rows = iocs.map(ioc => {
+    const confStr = ioc.confidence ? `<span style="color:var(--fg-2);font-size:10px;font-family:var(--ff-mono)">conf:${ioc.confidence}</span>` : '';
+    const dateStr = ioc.first_seen
+      ? `<span style="color:var(--acc-violet);font-size:10px;font-family:var(--ff-mono)">${H.escapeHtml(ioc.first_seen.split(' ')[0] || ioc.first_seen)}</span>`
+      : '';
+    const refLink = ioc.source_ref
+      ? `<a href="${H.escapeHtml(ioc.source_ref)}" target="_blank" class="btn tiny ghost" style="padding:1px 6px;font-size:10px;margin-left:6px" title="Open source reference">↗</a>`
+      : '';
+    const adm = ioc.admiralty || {};
+    const admPill = adm.code
+      ? `<span class="pill-bright ${adm.color}" style="font-size:9px;letter-spacing:0.1em;font-family:var(--ff-mono);cursor:help" title="${H.escapeHtml(adm.code)} · ${H.escapeHtml(adm.reliability_label)} / ${H.escapeHtml(adm.credibility_label)} — ${H.escapeHtml(adm.rationale || '')}">${adm.code}</span>`
+      : '<span class="muted mono" style="font-size:10px">—</span>';
+    return `
+      <tr>
+        <td style="font-family:var(--ff-mono);font-size:12px;word-break:break-all;color:var(--${color === 'cyan' ? 'acc-cyan' : color === 'lime' ? 'acc-lime' : color === 'amber' ? 'acc-amber' : 'acc-magenta'})">
+          ${H.escapeHtml(ioc.indicator)}
+          ${copyButton(ioc.indicator)}${refLink}
+        </td>
+        <td style="width:120px">${sourceBadge(ioc.source)}</td>
+        <td style="width:50px;text-align:center">${admPill}</td>
+        <td style="width:80px;text-align:right">${confStr}</td>
+        <td style="width:100px;text-align:right">${dateStr}</td>
+      </tr>
+    `;
+  }).join('');
+  return `
+    <div class="panel mb-4">
+      <div class="panel-head">
+        <h3>${label} <span class="muted mono" style="font-size:11px">· ${iocs.length.toLocaleString()}</span></h3>
+        <div class="grow"></div>
+        <button class="btn tiny ghost" onclick="openAdmiraltyLegend()" style="font-size:10px;letter-spacing:0.08em" title="What do the A1/B2/D4 codes mean?">? Scoring</button>
+      </div>
+      <div class="panel-body" style="padding:0">
+        <table class="tbl" style="margin:0">
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function render(f) {
+  // Description merge: malpedia desc (in `description` field after enrichment),
+  // or seed_description fallback. Always italic, single paragraph.
+  const desc = (f.description && f.description.trim()) || (f.seed_description || '').trim();
+
+  const iocsByType = f.iocs_by_type || {};
+  const ips     = iocsByType.ip     || [];
+  const domains = iocsByType.domain || [];
+  const urls    = iocsByType.url    || [];
+  const hashes  = [
+    ...(iocsByType.hash_md5 || []),
+    ...(iocsByType.hash_sha1 || []),
+    ...(iocsByType.hash_sha256 || []),
+  ];
+
+  H.$("#detail-host").innerHTML = `
+    <div class="panel mb-5" style="border-left:3px solid var(--acc-amber)">
+      <div class="panel-body">
+        <div class="row gap-3" style="align-items:flex-start;flex-wrap:wrap">
+          <div style="flex:1;min-width:300px">
+            <h1 class="h-section" style="margin:0">${H.escapeHtml(f.common_name || '—')}</h1>
+            <div class="muted mono mt-1" style="font-size:11px;letter-spacing:0.1em">${H.escapeHtml(f.id)}</div>
+            <div class="mt-3">${pillAliases(f.aliases || [])}</div>
+          </div>
+          <div class="row gap-1" style="align-items:center">
+            ${f.malpedia_url ? `<a href="${H.escapeHtml(f.malpedia_url)}" target="_blank" class="btn tiny ghost">Open on Malpedia →</a>` : ''}
+            <a href="/stealers" class="btn tiny ghost">← Back</a>
+          </div>
+        </div>
+
+        <div class="stat-row mt-4">
+          <div class="stat hit">
+            <span class="label">Total IOCs</span>
+            <span class="value">${f.total_iocs.toLocaleString()}</span>
+          </div>
+          <div class="stat">
+            <span class="label">IPs</span>
+            <span class="value">${(f.ioc_counts?.ip || 0).toLocaleString()}</span>
+          </div>
+          <div class="stat warn-stat">
+            <span class="label">Domains</span>
+            <span class="value">${(f.ioc_counts?.domain || 0).toLocaleString()}</span>
+          </div>
+          <div class="stat muted-stat">
+            <span class="label">URLs</span>
+            <span class="value">${(f.ioc_counts?.url || 0).toLocaleString()}</span>
+          </div>
+          <div class="stat danger">
+            <span class="label">Hashes</span>
+            <span class="value">${((f.ioc_counts?.hash_md5||0) + (f.ioc_counts?.hash_sha1||0) + (f.ioc_counts?.hash_sha256||0)).toLocaleString()}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- DESCRIPTION (italic, single paragraph, prominent) -->
+    <div class="panel mb-5" style="border-left:3px solid var(--acc-cyan)">
+      <div class="panel-head"><h3>Description</h3></div>
+      <div class="panel-body">
+        ${desc
+          ? `<p style="font-style:italic;line-height:1.85;color:var(--fg-0);font-size:14px;margin:0;text-align:justify">${H.escapeHtml(desc)}</p>`
+          : `<div class="muted mono">No description on file. Run <strong>Enrich with Malpedia</strong> on the <a href="/actors" style="color:var(--acc-cyan)">/actors</a> page to populate family descriptions.</div>`}
+      </div>
+    </div>
+
+    ${renderIocBlock('Command & Control IPs',     'ip',     ips,     'cyan')}
+    ${renderIocBlock('Malicious Domains',          'domain', domains, 'lime')}
+    ${renderIocBlock('Malicious URLs & Endpoints', 'url',    urls,    'amber')}
+    ${renderIocBlock('File Hashes',                'hash',   hashes,  'magenta')}
+  `;
+}
+
+(async () => {
+  // family_id is everything after "/stealers/" — it can contain dots (e.g. win.lumma)
+  const m = location.pathname.match(/\/stealers\/(.+?)\/?$/);
+  if (!m) {
+    H.$("#detail-host").innerHTML = '<div class="muted mono">Invalid URL.</div>';
+    return;
+  }
+  const fid = decodeURIComponent(m[1]);
+  try {
+    const f = await H.get(`/api/stealers/${encodeURIComponent(fid)}`);
+    document.title = `${f.common_name} — Hokage Intel`;
+    render(f);
+  } catch (e) {
+    H.$("#detail-host").innerHTML = `<div class="callout danger">Family not found: <code>${H.escapeHtml(fid)}</code><br><br><a href="/stealers" class="btn ghost">← Back to encyclopedia</a></div>`;
+  }
+})();
+</script>
+{% endblock %}

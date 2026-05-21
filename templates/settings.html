@@ -1,0 +1,398 @@
+{% extends "base.html" %}
+{% block title %}Settings — Hokage Intel{% endblock %}
+{% block content %}
+
+<h1 class="h-section">Settings</h1>
+<p class="muted mono mb-5" style="font-size:11px;letter-spacing:0.1em;text-transform:uppercase">API keys are stored locally in <code>data/platform.db</code> · they never leave this machine</p>
+
+<div class="panel mb-5" style="border-left:3px solid var(--red)">
+  <div class="panel-body">
+    <div class="h-eyebrow" style="color:var(--red)">Tip · abuse.ch unified key</div>
+    <p class="muted">
+      URLhaus, ThreatFox, Malware Bazaar, and YARAify all share one auth key.
+      Get a free one at <a href="https://auth.abuse.ch/" target="_blank">auth.abuse.ch</a>,
+      paste it below, and all four backends light up at once.
+    </p>
+    <div class="row gap-3" style="align-items:center">
+      <input class="in" id="key-abusech" placeholder="paste abuse.ch shared key" style="flex:1">
+      <button class="btn primary" data-save="abusech">Save shared key</button>
+      <span class="pill" id="pill-abusech">unset</span>
+    </div>
+  </div>
+</div>
+
+<div class="panel mb-5" style="border-left:3px solid var(--acc-cyan)">
+  <div class="panel-body">
+    <div class="row gap-3" style="align-items:center;flex-wrap:wrap">
+      <div class="grow">
+        <div class="h-eyebrow" style="color:var(--acc-cyan)">First-run wizard</div>
+        <p class="muted" style="margin-bottom:0">Replay the welcome tour with the 5-step setup walkthrough.</p>
+      </div>
+      <button class="btn ghost" id="btn-reshow-wizard">Show wizard again</button>
+    </div>
+  </div>
+</div>
+
+<div class="tabs">
+  <button class="tab active" data-tab="keys">Enrichment keys</button>
+  <button class="tab" data-tab="ai">AI providers</button>
+  <button class="tab" data-tab="other">Other</button>
+</div>
+
+<!-- TAB: keys -->
+<div class="tab-panel" data-tab="keys">
+  <div class="tool-grid" id="tool-grid"></div>
+</div>
+
+<!-- TAB: ai -->
+<div class="tab-panel hidden" data-tab="ai">
+  <div class="panel" style="border-left:3px solid var(--acc-violet)">
+    <div class="panel-head">
+      <h3>AI Provider</h3>
+      <div class="grow"></div>
+      <span id="ai-status-pill" class="pill">checking…</span>
+    </div>
+    <div class="panel-body">
+      <p class="muted mono mb-4" style="font-size:11px;line-height:1.6">
+        Hokage Intel uses one LLM provider for AI features (campaign generation, threat report parsing). Pick your provider, paste the API key, optionally override the model. The platform stores credentials locally in <code>data/platform.db</code> — they never leave this machine.
+      </p>
+
+      <div class="row gap-3" style="flex-wrap:wrap;margin-bottom:14px">
+        <div style="flex:1;min-width:200px">
+          <label class="h-eyebrow" style="color:var(--acc-cyan);display:block;margin-bottom:4px">Provider</label>
+          <select id="ai-provider" class="in" style="width:100%;padding:8px 10px;font-family:var(--ff-mono);font-size:13px">
+            <option value="">— choose a provider —</option>
+          </select>
+        </div>
+        <div style="flex:1;min-width:200px">
+          <label class="h-eyebrow" style="color:var(--acc-cyan);display:block;margin-bottom:4px">Model <span class="muted" style="font-size:10px;text-transform:none;letter-spacing:0">(optional override)</span></label>
+          <input id="ai-model" class="in" placeholder="default for selected provider" style="width:100%;padding:8px 10px;font-family:var(--ff-mono);font-size:13px">
+        </div>
+      </div>
+
+      <div id="ai-base-row" class="row gap-3" style="margin-bottom:14px;display:none">
+        <div style="flex:1">
+          <label class="h-eyebrow" style="color:var(--acc-amber);display:block;margin-bottom:4px">Base URL <span class="muted" style="font-size:10px;text-transform:none;letter-spacing:0">(for Ollama / custom endpoints)</span></label>
+          <input id="ai-base-url" class="in" placeholder="http://localhost:11434" style="width:100%;padding:8px 10px;font-family:var(--ff-mono);font-size:13px">
+        </div>
+      </div>
+
+      <div class="row gap-3" style="margin-bottom:14px">
+        <div style="flex:1">
+          <label class="h-eyebrow" style="color:var(--acc-cyan);display:block;margin-bottom:4px">API Key</label>
+          <input id="ai-key" class="in" type="password" placeholder="paste your provider API key" style="width:100%;padding:8px 10px;font-family:var(--ff-mono);font-size:13px">
+        </div>
+      </div>
+
+      <div class="row gap-2" style="margin-bottom:6px">
+        <button class="btn primary" id="btn-ai-save">Save configuration</button>
+        <button class="btn ghost" id="btn-ai-test">Test connection</button>
+        <div class="grow"></div>
+        <button class="btn tiny ghost" id="btn-ai-clear" title="Wipe AI configuration">Clear</button>
+      </div>
+
+      <div id="ai-feedback" class="mono" style="display:none;font-size:11px;padding:10px 12px;background:var(--bg-1);border-left:3px solid var(--acc-cyan);line-height:1.5;margin-top:8px"></div>
+
+      <div id="ai-provider-hint" class="muted mono" style="font-size:10px;line-height:1.5;margin-top:14px;color:var(--fg-2)"></div>
+    </div>
+  </div>
+</div>
+
+<!-- TAB: other -->
+<div class="tab-panel hidden" data-tab="other">
+  <div class="tool-grid">
+    <div class="tool-card" data-tool="github_search">
+      <div class="top"><div><h4>GitHub PAT</h4><div class="meta">Recon Hub · raises rate limit</div></div><span class="pill" id="pill-github_search">unset</span></div>
+      <div class="note">Optional personal access token to lift the 60/hr unauthenticated GitHub search limit to 5,000/hr. Read-only scope is fine.</div>
+      <div class="key-row"><input class="in" id="key-github_search" placeholder="ghp_..."><button class="btn primary" data-save="github_search">Save</button></div>
+    </div>
+    <div class="tool-card" data-tool="hibp">
+      <div class="top"><div><h4>Have I Been Pwned</h4><div class="meta">Recon Hub · breach checks</div></div><span class="pill" id="pill-hibp">unset</span></div>
+      <div class="note">Paid-only API. Add your subscription key here to enable email/password breach lookups.</div>
+      <div class="key-row"><input class="in" id="key-hibp" placeholder="hibp-api-key"><button class="btn primary" data-save="hibp">Save</button></div>
+    </div>
+    <div class="tool-card" data-tool="phishstats">
+      <div class="top"><div><h4>PhishStats</h4><div class="meta">Phishing kit detector · enrichment</div></div><span class="pill" id="pill-phishstats">unset</span></div>
+      <div class="note">Free, no auth tier. Field reserved for future use.</div>
+      <div class="key-row"><input class="in" id="key-phishstats" placeholder="(no key required)" disabled><button class="btn ghost" disabled>—</button></div>
+    </div>
+    <div class="tool-card" data-tool="telegram">
+      <div class="top"><div><h4>Telegram (channel ingest)</h4><div class="meta">3 fields required to enable</div></div><span class="pill" id="pill-telegram">unset</span></div>
+      <div class="note">Optional. Get api_id + api_hash at <a href="https://my.telegram.org/" target="_blank">my.telegram.org</a>, then paste your Telethon string-session here.</div>
+      <div class="field"><label class="lab">api_id</label><input class="in" id="tg-api-id" placeholder="123456"></div>
+      <div class="field"><label class="lab">api_hash</label><input class="in" id="tg-api-hash"></div>
+      <div class="field"><label class="lab">session string</label><input class="in" id="tg-session" placeholder="1Aaa..."></div>
+      <button class="btn primary" id="btn-save-telegram">Save Telegram config</button>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+// Tab switching
+H.$$(".tabs .tab").forEach(t => {
+  t.addEventListener("click", () => {
+    H.$$(".tabs .tab").forEach(x => x.classList.toggle("active", x === t));
+    const which = t.dataset.tab;
+    H.$$(".tab-panel").forEach(p => p.classList.toggle("hidden", p.dataset.tab !== which));
+  });
+});
+
+async function loadKeys() {
+  const data = await H.get("/api/keys");
+  const grid = H.$("#tool-grid");
+  grid.innerHTML = "";
+  data.catalog.forEach(t => grid.appendChild(renderToolCard(t)));
+
+  // Update AI/Other pills
+  const configured = new Set(data.keys.map(k => k.tool));
+  ["groq","gemini","openai","anthropic","github_search","hibp","phishstats","abusech"].forEach(name => {
+    const pill = document.getElementById(`pill-${name}`);
+    if (pill) {
+      pill.textContent = configured.has(name) ? "configured" : "unset";
+      pill.className = "pill " + (configured.has(name) ? "ok" : "dim");
+    }
+  });
+  const tg = ["telegram_api_id","telegram_api_hash","telegram_session"].every(k => configured.has(k));
+  const tgPill = H.$("#pill-telegram");
+  tgPill.textContent = tg ? "configured" : "unset";
+  tgPill.className = "pill " + (tg ? "ok" : "dim");
+}
+
+function renderToolCard(t) {
+  let state, badge;
+  if (t.requires_key) {
+    state = t.configured ? "ok" : "needed";
+    badge = t.configured ? `<span class="pill ok">key set</span>` : `<span class="pill err">key required</span>`;
+  } else if (t.has_auth_tier) {
+    state = t.configured ? "ok" : "optional";
+    badge = t.configured ? `<span class="pill ok">key set</span>` : `<span class="pill warn">optional</span>`;
+  } else {
+    state = "none";
+    badge = `<span class="pill dim">keyless</span>`;
+  }
+  const card = H.el("div", { class: "tool-card", "data-state": state });
+  const note = !t.has_auth_tier
+    ? `<div class="note">No authenticated tier exists for this provider — field reserved for future use.</div>`
+    : (t.requires_key
+        ? `<div class="note">Required for this backend to run. Free tier: <a href="${H.escapeHtml(t.signup_url)}" target="_blank">${H.escapeHtml(t.signup_url)}</a></div>`
+        : `<div class="note">Works without a key. Add one for higher quotas.</div>`);
+  card.innerHTML = `
+    <div class="top">
+      <div>
+        <h4>${H.escapeHtml(t.label)}</h4>
+        <div class="meta">${t.supported_types.join(" · ")}</div>
+      </div>
+      ${badge}
+    </div>
+    <div class="types">${t.supported_types.map(x => `<span>${x}</span>`).join("")}</div>
+    ${note}
+    <div class="key-row">
+      <input class="in" data-key="${t.name}" placeholder="${t.has_auth_tier ? 'paste API key' : 'no key needed'}" ${t.has_auth_tier ? '' : 'disabled'}>
+      <button class="btn primary" data-save="${t.name}" ${t.has_auth_tier ? '' : 'disabled'}>Save</button>
+      ${t.configured ? `<button class="btn ghost tiny" data-clear="${t.name}">Clear</button>` : ""}
+    </div>
+  `;
+  return card;
+}
+
+document.addEventListener("click", async (ev) => {
+  const saveTool = ev.target.dataset?.save;
+  const clearTool = ev.target.dataset?.clear;
+  if (saveTool) {
+    let value;
+    if (saveTool === "groq" || saveTool === "gemini" || saveTool === "openai" || saveTool === "anthropic" ||
+        saveTool === "github_search" || saveTool === "hibp" || saveTool === "phishstats" ||
+        saveTool === "abusech") {
+      value = H.$(`#key-${saveTool}`).value.trim();
+    } else {
+      value = H.$(`input[data-key="${saveTool}"]`).value.trim();
+    }
+    if (!value) { H.toast("Empty key — nothing saved.", "warn"); return; }
+    try {
+      await H.post("/api/keys", { tool: saveTool, value });
+      H.toast(`Saved ${saveTool} key.`, "ok");
+      loadKeys();
+    } catch (e) { H.toast("Save failed: " + e.message, "err"); }
+  }
+  if (clearTool) {
+    if (!confirm(`Clear ${clearTool} key?`)) return;
+    await H.del(`/api/keys/${clearTool}`);
+    H.toast(`Cleared.`, "ok");
+    loadKeys();
+  }
+});
+
+H.$("#btn-save-telegram").addEventListener("click", async () => {
+  const id = H.$("#tg-api-id").value.trim();
+  const hash = H.$("#tg-api-hash").value.trim();
+  const sess = H.$("#tg-session").value.trim();
+  if (!id || !hash || !sess) { H.toast("All three fields required.", "err"); return; }
+  try {
+    await H.post("/api/keys", { tool: "telegram_api_id", value: id });
+    await H.post("/api/keys", { tool: "telegram_api_hash", value: hash });
+    await H.post("/api/keys", { tool: "telegram_session", value: sess });
+    H.toast("Telegram configured.", "ok");
+    loadKeys();
+  } catch (e) { H.toast("Save failed: " + e.message, "err"); }
+});
+
+H.$("#btn-reshow-wizard").addEventListener("click", async () => {
+  try {
+    await H.del("/api/settings/wizard_dismissed");
+    H.toast("Wizard re-enabled. Reload any page to see it.", "ok");
+    setTimeout(() => location.reload(), 800);
+  } catch (e) { H.toast("Could not reset wizard: " + e.message, "err"); }
+});
+
+// ===========================================================
+// AI provider configuration
+// ===========================================================
+let _aiProviderCatalog = [];
+
+async function loadAIConfig() {
+  // Populate the provider dropdown
+  try {
+    const r = await H.get("/api/ai/providers");
+    _aiProviderCatalog = r.providers || [];
+  } catch (e) { _aiProviderCatalog = []; }
+  const sel = H.$("#ai-provider");
+  sel.innerHTML = '<option value="">— choose a provider —</option>' + _aiProviderCatalog.map(p =>
+    `<option value="${H.escapeHtml(p.name)}">${H.escapeHtml(p.label)}${p.web_search ? '' : '  (no web search)'}</option>`
+  ).join("");
+
+  // Load current config
+  let cfg;
+  try { cfg = await H.get("/api/ai/config"); }
+  catch (e) { cfg = { provider: "", model: "", base_url: "", has_key: false, configured: false, resolved: null }; }
+
+  sel.value = cfg.provider || "";
+  H.$("#ai-model").value = cfg.model || "";
+  H.$("#ai-base-url").value = cfg.base_url || "";
+  // Key field stays empty for security (we don't surface the saved key)
+  H.$("#ai-key").value = "";
+  H.$("#ai-key").placeholder = cfg.has_key ? "•••• (key saved — paste a new one to replace)" : "paste your provider API key";
+
+  // Status pill
+  const pill = H.$("#ai-status-pill");
+  if (cfg.configured) {
+    pill.textContent = cfg.resolved.label + " · " + cfg.resolved.model;
+    pill.style.background = "var(--acc-lime)";
+    pill.style.color = "var(--bg-0)";
+  } else {
+    pill.textContent = "not configured";
+    pill.style.background = "";
+    pill.style.color = "";
+  }
+
+  updateAIHint();
+}
+
+function updateAIHint() {
+  const sel = H.$("#ai-provider");
+  const name = sel.value;
+  const baseRow = H.$("#ai-base-row");
+  const hint = H.$("#ai-provider-hint");
+  const modelInput = H.$("#ai-model");
+  if (!name) {
+    baseRow.style.display = "none";
+    hint.innerHTML = "";
+    modelInput.placeholder = "default for selected provider";
+    return;
+  }
+  const p = _aiProviderCatalog.find(x => x.name === name);
+  if (!p) return;
+
+  baseRow.style.display = p.needs_base_url ? "flex" : "none";
+  modelInput.placeholder = `default: ${p.default_model}`;
+
+  let hintHtml = '';
+  if (p.signup_url) {
+    hintHtml += `Get an API key at <a href="${H.escapeHtml(p.signup_url)}" target="_blank" style="color:var(--acc-cyan)">${H.escapeHtml(p.signup_url)}</a>. `;
+  }
+  if (p.example_models && p.example_models.length) {
+    const ex = p.example_models.map(m => `<code>${H.escapeHtml(m)}</code>`).join(", ");
+    hintHtml += `Available models: ${ex}. `;
+  }
+  if (p.web_search) {
+    hintHtml += `<span style="color:var(--acc-lime)">✓ Supports web search</span> (used for campaign generation).`;
+  } else {
+    hintHtml += `<span style="color:var(--acc-amber)">⚠ No web search support</span> — campaign generation will fall back to model training data, which may be stale.`;
+  }
+  hint.innerHTML = hintHtml;
+}
+
+H.$("#ai-provider").addEventListener("change", updateAIHint);
+
+H.$("#btn-ai-save").addEventListener("click", async () => {
+  const provider = H.$("#ai-provider").value;
+  const key      = H.$("#ai-key").value.trim();
+  const model    = H.$("#ai-model").value.trim();
+  const baseUrl  = H.$("#ai-base-url").value.trim();
+  if (!provider) { H.toast("Pick a provider first.", "err"); return; }
+
+  const fb = H.$("#ai-feedback");
+  fb.style.display = "block";
+  fb.style.borderLeftColor = "var(--acc-cyan)";
+  fb.innerHTML = '<span style="color:var(--acc-cyan)">⟳</span> Saving…';
+  try {
+    const r = await H.post("/api/ai/config", { provider, key, model, base_url: baseUrl });
+    if (r.ok) {
+      fb.style.borderLeftColor = "var(--acc-lime)";
+      fb.innerHTML = `<span style="color:var(--acc-lime)">✓ Saved.</span> Active: ${H.escapeHtml(r.resolved.label)} · <code>${H.escapeHtml(r.resolved.model)}</code>`;
+      loadAIConfig();
+    } else {
+      fb.style.borderLeftColor = "var(--acc-amber)";
+      fb.innerHTML = `<span style="color:var(--acc-amber)">⚠</span> ${H.escapeHtml(r.error || "Save failed")}`;
+    }
+  } catch (e) {
+    fb.style.borderLeftColor = "var(--red-hot)";
+    fb.innerHTML = `<span style="color:var(--red-hot)">✗</span> ${H.escapeHtml(e.message)}`;
+  }
+});
+
+H.$("#btn-ai-test").addEventListener("click", async () => {
+  const provider = H.$("#ai-provider").value;
+  const key      = H.$("#ai-key").value.trim();
+  const model    = H.$("#ai-model").value.trim();
+  const baseUrl  = H.$("#ai-base-url").value.trim();
+  const fb = H.$("#ai-feedback");
+  fb.style.display = "block";
+  fb.style.borderLeftColor = "var(--acc-violet)";
+  fb.innerHTML = '<span style="color:var(--acc-violet)">⟳</span> Pinging provider with a 1-token test prompt…';
+
+  // If the form is blank for the key but the saved config has one, test the saved config
+  const useForm = !!(provider && (key || provider === "ollama"));
+  const payload = useForm
+    ? { provider, key, model, base_url: baseUrl }
+    : {};  // empty → backend tests saved config
+
+  try {
+    const r = await H.post("/api/ai/test", payload);
+    if (r.ok) {
+      fb.style.borderLeftColor = "var(--acc-lime)";
+      fb.innerHTML = `<span style="color:var(--acc-lime)">✓ Connected.</span> Model: <code>${H.escapeHtml(r.model_used)}</code>${r.response_preview ? ` · Reply: <em>${H.escapeHtml(r.response_preview)}</em>` : ""}`;
+    } else {
+      fb.style.borderLeftColor = "var(--acc-amber)";
+      fb.innerHTML = `<span style="color:var(--acc-amber)">⚠ Test failed:</span> ${H.escapeHtml(r.error || "unknown error")}`;
+    }
+  } catch (e) {
+    fb.style.borderLeftColor = "var(--red-hot)";
+    fb.innerHTML = `<span style="color:var(--red-hot)">✗</span> ${H.escapeHtml(e.message)}`;
+  }
+});
+
+H.$("#btn-ai-clear").addEventListener("click", async () => {
+  if (!confirm("Clear AI provider configuration? You'll lose the saved API key.")) return;
+  try {
+    await H.del("/api/ai/config");
+    H.toast("AI configuration cleared.", "ok");
+    loadAIConfig();
+  } catch (e) { H.toast(e.message, "err"); }
+});
+
+loadAIConfig();
+loadKeys();
+</script>
+{% endblock %}

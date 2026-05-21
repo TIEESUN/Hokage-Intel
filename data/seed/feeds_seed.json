@@ -1,0 +1,38 @@
+[
+  {"id": "src_thn", "name": "The Hacker News", "type": "rss", "identifier": "https://feeds.feedburner.com/TheHackersNews", "category": "general"},
+  {"id": "src_bleeping", "name": "BleepingComputer", "type": "rss", "identifier": "https://www.bleepingcomputer.com/feed/", "category": "general"},
+  {"id": "src_darkreading", "name": "Dark Reading", "type": "rss", "identifier": "https://www.darkreading.com/rss.xml", "category": "general"},
+  {"id": "src_krebs", "name": "Krebs on Security", "type": "rss", "identifier": "https://krebsonsecurity.com/feed/", "category": "general"},
+  {"id": "src_securityweek", "name": "SecurityWeek", "type": "rss", "identifier": "https://feeds.feedburner.com/securityweek", "category": "general"},
+  {"id": "src_record", "name": "The Record", "type": "rss", "identifier": "https://therecord.media/feed", "category": "general"},
+  {"id": "src_schneier", "name": "Schneier on Security", "type": "rss", "identifier": "https://www.schneier.com/feed/atom/", "category": "general"},
+
+  {"id": "src_huntress", "name": "Huntress Labs", "type": "rss", "identifier": "https://www.huntress.com/blog/rss.xml", "category": "vendor"},
+  {"id": "src_microsoft_sec", "name": "Microsoft Security", "type": "rss", "identifier": "https://www.microsoft.com/en-us/security/blog/feed/", "category": "vendor"},
+  {"id": "src_talos", "name": "Cisco Talos", "type": "rss", "identifier": "https://blog.talosintelligence.com/rss/", "category": "vendor"},
+  {"id": "src_unit42", "name": "Palo Alto Unit 42", "type": "rss", "identifier": "https://unit42.paloaltonetworks.com/feed/", "category": "vendor"},
+  {"id": "src_securelist", "name": "Kaspersky Securelist", "type": "rss", "identifier": "https://securelist.com/feed/", "category": "vendor"},
+  {"id": "src_eset", "name": "ESET WeLiveSecurity", "type": "rss", "identifier": "https://www.welivesecurity.com/en/rss/feed/", "category": "vendor"},
+  {"id": "src_checkpoint", "name": "Check Point Research", "type": "rss", "identifier": "https://research.checkpoint.com/feed/", "category": "vendor"},
+  {"id": "src_sentinelone", "name": "SentinelOne Labs", "type": "rss", "identifier": "https://www.sentinelone.com/labs/feed/", "category": "vendor"},
+  {"id": "src_trailofbits", "name": "Trail of Bits", "type": "rss", "identifier": "https://blog.trailofbits.com/feed/", "category": "vendor"},
+  {"id": "src_projectzero", "name": "Google Project Zero", "type": "rss", "identifier": "https://googleprojectzero.blogspot.com/feeds/posts/default", "category": "vendor"},
+  {"id": "src_googletag", "name": "Google Threat Intelligence", "type": "rss", "identifier": "https://feeds.feedburner.com/threatintelligence/pvexyqv7v0v", "category": "vendor"},
+
+  {"id": "src_intezer", "name": "Intezer Labs", "type": "rss", "identifier": "https://www.intezer.com/blog/feed/", "category": "vendor"},
+  {"id": "src_naosec", "name": "nao_sec", "type": "rss", "identifier": "https://nao-sec.org/feed", "category": "vendor"},
+  {"id": "src_hackmageddon", "name": "HACKMAGEDDON", "type": "rss", "identifier": "https://www.hackmageddon.com/feed/", "category": "general"},
+
+  {"id": "src_cisa_kev", "name": "CISA KEV (JSON)", "type": "json", "identifier": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json", "category": "cve"},
+  {"id": "src_zdi", "name": "Zero Day Initiative", "type": "html", "identifier": "https://www.zerodayinitiative.com/advisories/published/", "category": "cve"},
+  {"id": "src_github_advisory", "name": "GitHub Advisories", "type": "html", "identifier": "https://github.com/advisories", "category": "cve"},
+  {"id": "src_exploitdb", "name": "Exploit-DB Updates", "type": "rss", "identifier": "https://www.exploit-db.com/rss.xml", "category": "cve"},
+
+  {"id": "src_redpacket_ransom", "name": "RedPacket Ransomware", "type": "rss", "identifier": "https://www.redpacketsecurity.com/feed/?cat=46", "category": "ransomware"},
+
+  {"id": "src_sans_isc", "name": "SANS ISC Diary", "type": "rss", "identifier": "https://isc.sans.edu/rssfeed.xml", "category": "osint"},
+
+  {"id": "src_arxiv_crypto", "name": "arXiv cs.CR", "type": "rss", "identifier": "https://export.arxiv.org/rss/cs.CR", "category": "ai"},
+  {"id": "src_arxiv_ai", "name": "arXiv cs.AI", "type": "rss", "identifier": "https://export.arxiv.org/rss/cs.AI", "category": "ai"},
+  {"id": "src_huggingface", "name": "Hugging Face Blog", "type": "rss", "identifier": "https://huggingface.co/blog/feed.xml", "category": "ai"}
+]

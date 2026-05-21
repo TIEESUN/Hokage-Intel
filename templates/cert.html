@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% block title %}Cert Intel — Hokage Intel{% endblock %}
+{% block content %}
+
+<h1 class="h-section">Certificate Intelligence</h1>
+<p class="muted mono mb-5" style="font-size:11px;letter-spacing:0.1em;text-transform:uppercase">
+  crt.sh batch · SSL Labs grading · opt-in CertStream live CT-log feed
+</p>
+
+<div class="tabs">
+  <button class="tab active" data-tab="lookup">Lookup</button>
+  <button class="tab" data-tab="stream">CertStream (live)</button>
+  <button class="tab" data-tab="recent">Recent matches</button>
+</div>
+
+<!-- TAB: lookup -->
+<div class="tab-panel" data-tab="lookup">
+  <div class="panel">
+    <div class="panel-head"><h3>crt.sh + SSL Labs lookup</h3></div>
+    <div class="panel-body">
+      <div class="row gap-3">
+        <input class="in" id="lk-domain" placeholder="example.com" style="flex:1">
+        <button class="btn primary" id="lk-go">Lookup</button>
+      </div>
+      <div class="muted mono mt-3" style="font-size:10px;letter-spacing:0.1em;text-transform:uppercase">
+        Pulls CT-log certs from crt.sh and runs an SSL Labs scan (cached, 24h)
+      </div>
+    </div>
+  </div>
+  <div id="lk-out" class="mt-4"></div>
+</div>
+
+<!-- TAB: stream -->
+<div class="tab-panel hidden" data-tab="stream">
+  <div class="panel">
+    <div class="panel-head"><h3>CertStream — live CT log monitor</h3>
+      <div class="grow"></div>
+      <span class="pill dim" id="cs-status">stopped</span>
+    </div>
+    <div class="panel-body">
+      <p class="muted mb-4">
+        Connects to <code>certstream.calidog.io</code> and watches every newly-issued
+        certificate worldwide in real time. Only certificates whose SAN list matches
+        one of your watch keywords get stored — otherwise volume is overwhelming.
+      </p>
+      <div class="field">
+        <label class="lab">Watch keywords (comma-separated)</label>
+        <input class="in" id="cs-keywords" placeholder="yourcompany, yourbrand, vip-domain">
+      </div>
+      <div class="row gap-3">
+        <button class="btn ghost" id="cs-save">Save keywords</button>
+        <button class="btn primary" id="cs-start">Start stream</button>
+        <button class="btn ghost" id="cs-stop">Stop stream</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TAB: recent -->
+<div class="tab-panel hidden" data-tab="recent">
+  <div class="panel">
+    <div class="panel-head"><h3>Recent CT matches</h3>
+      <div class="grow"></div>
+      <button class="btn tiny ghost" id="rc-refresh">Refresh</button>
+    </div>
+    <table class="tbl" id="rc-tbl">
+      <thead><tr>
+        <th style="width:140px">Issued</th>
+        <th>Primary domain</th>
+        <th>SANs</th>
+        <th style="width:200px">Issuer</th>
+        <th style="width:140px">Matched keyword</th>
+      </tr></thead>
+      <tbody><tr class="empty"><td colspan="5">Loading...</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+H.$$(".tabs .tab").forEach(t => {
+  t.addEventListener("click", () => {
+    H.$$(".tabs .tab").forEach(x => x.classList.toggle("active", x === t));
+    const which = t.dataset.tab;
+    H.$$(".tab-panel").forEach(p => p.classList.toggle("hidden", p.dataset.tab !== which));
+    if (which === "recent") loadRecent();
+    if (which === "stream") loadStatus();
+  });
+});
+
+/* ---- Lookup ---- */
+H.$("#lk-go").onclick = async () => {
+  const domain = H.$("#lk-domain").value.trim();
+  if (!domain) return;
+  H.$("#lk-out").innerHTML = `<div class="muted mono">Querying crt.sh + SSL Labs...</div>`;
+  try {
+    const [crt, ssl] = await Promise.all([
+      H.post("/api/cert/crtsh", { domain }),
+      H.post("/api/cert/ssllabs", { domain }),
+    ]);
+    H.$("#lk-out").innerHTML = `
+      <div class="result-grid">
+        <div class="result">
+          <div class="head"><h4>crt.sh</h4><span class="pill ${crt.status === 'ok' ? 'ok' : 'dim'}">${crt.status}</span></div>
+          ${crt.data?.cert_count ? `<div class="sub mb-3">Found <strong style="color:var(--red)">${crt.data.cert_count}</strong> certificates · ${crt.data.unique_sans?.length || 0} unique SANs</div>` : ''}
+          <pre>${H.escapeHtml(JSON.stringify(crt.data || {}, null, 2)).slice(0, 8000)}</pre>
+          ${crt.external_link ? `<a class="btn tiny ghost mt-3" href="${H.escapeHtml(crt.external_link)}" target="_blank">View on crt.sh →</a>` : ''}
+        </div>
+        <div class="result">
+          <div class="head"><h4>SSL Labs</h4><span class="pill ${ssl.status === 'ok' ? 'ok' : 'dim'}">${ssl.status}</span></div>
+          <pre>${H.escapeHtml(JSON.stringify(ssl.data || {}, null, 2)).slice(0, 4000)}</pre>
+          ${ssl.external_link ? `<a class="btn tiny ghost mt-3" href="${H.escapeHtml(ssl.external_link)}" target="_blank">View on SSL Labs →</a>` : ''}
+        </div>
+      </div>
+    `;
+  } catch (e) { H.toast(e.message, "err"); }
+};
+
+/* ---- CertStream ---- */
+async function loadStatus() {
+  const s = await H.get("/api/cert/status");
+  H.$("#cs-status").textContent = s.certstream_running ? "running" : "stopped";
+  H.$("#cs-status").className = "pill " + (s.certstream_running ? "ok" : "dim");
+  H.$("#cs-keywords").value = (s.watch_keywords || []).join(", ");
+}
+
+H.$("#cs-save").onclick = async () => {
+  try {
+    const r = await H.post("/api/cert/certstream/keywords", { keywords: H.$("#cs-keywords").value });
+    H.toast(`Saved ${r.keywords.length} keyword(s).`, "ok");
+  } catch (e) { H.toast(e.message, "err"); }
+};
+H.$("#cs-start").onclick = async () => {
+  try {
+    const r = await H.post("/api/cert/certstream/start", {});
+    if (r.ok) H.toast(r.already_running ? "Already running." : "CertStream started.", "ok");
+    else H.toast(r.error || "Could not start.", "err");
+    loadStatus();
+  } catch (e) { H.toast(e.message, "err"); }
+};
+H.$("#cs-stop").onclick = async () => {
+  try {
+    await H.post("/api/cert/certstream/stop", {});
+    H.toast("Stopped.", "ok");
+    loadStatus();
+  } catch (e) { H.toast(e.message, "err"); }
+};
+
+/* ---- Recent matches ---- */
+async function loadRecent() {
+  const data = await H.get("/api/cert/recent", { limit: 200 });
+  const tb = H.$("#rc-tbl tbody");
+  tb.innerHTML = "";
+  if (!data.items.length) {
+    tb.innerHTML = `<tr class="empty"><td colspan="5">No CT-log matches yet. Start CertStream and add keywords.</td></tr>`;
+    return;
+  }
+  data.items.forEach(c => {
+    const tr = H.el("tr");
+    const sansShort = (c.sans || []).slice(0, 5).join(", ");
+    const more = (c.sans || []).length > 5 ? ` +${c.sans.length - 5} more` : "";
+    const kw = (c.cluster_id || "").replace("kw:", "");
+    tr.innerHTML = `
+      <td class="mono dim">${H.relTime(c.issued_at)}</td>
+      <td class="mono"><strong>${H.escapeHtml(c.domain)}</strong></td>
+      <td class="ioc-val mono dim" style="font-size:11px">${H.escapeHtml(sansShort)}${more}</td>
+      <td class="mono dim" style="font-size:11px">${H.escapeHtml(c.ca || "—")}</td>
+      <td>${kw ? `<span class="pill warn">${H.escapeHtml(kw)}</span>` : ""}</td>
+    `;
+    tb.appendChild(tr);
+  });
+}
+
+H.$("#rc-refresh").onclick = loadRecent;
+
+loadStatus();
+</script>
+{% endblock %}

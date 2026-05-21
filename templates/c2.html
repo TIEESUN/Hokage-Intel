@@ -1,0 +1,372 @@
+{% extends "base.html" %}
+{% block title %}C2 Listing — Hokage Intel{% endblock %}
+{% block content %}
+
+<h1 class="h-section">C2 Listing</h1>
+<p class="muted mono mb-5" style="font-size:11px;letter-spacing:0.1em;text-transform:uppercase">
+  Active command-and-control infrastructure aggregated from Feodo Tracker, ThreatFox, Maltrail, Malpedia, and your actor/stealer IOC imports
+</p>
+
+<!-- Aggregate stats card -->
+<div class="panel mb-5" style="border-left:3px solid var(--red)">
+  <div class="panel-body">
+    <div class="row gap-5" style="align-items:center;flex-wrap:wrap">
+      <div>
+        <div class="h-eyebrow" style="color:var(--red)">Total entries</div>
+        <div style="font:700 28px/1 var(--ff-mono);color:var(--fg-0);margin-top:4px" id="c2-total">—</div>
+      </div>
+      <div style="border-left:1px solid var(--line-1);padding-left:24px">
+        <div class="h-eyebrow" style="color:var(--acc-cyan)">Sources</div>
+        <div id="c2-source-pills" style="margin-top:6px"></div>
+      </div>
+      <div class="grow"></div>
+      <div style="display:flex;flex-direction:column;gap:6px;min-width:280px">
+        <button class="btn ghost" id="btn-refresh-threatfox" style="font-size:11px;text-align:left">
+          ⚡ Pull fresh C2s from ThreatFox (last 7 days)
+        </button>
+        <button class="btn ghost" id="btn-refresh-feodo" style="font-size:11px;text-align:left">
+          ⚡ Refresh Feodo blocklist
+        </button>
+      </div>
+    </div>
+    <div id="c2-refresh-status" style="margin-top:10px;font-size:11px;font-family:var(--ff-mono);color:var(--fg-2);min-height:1.2em"></div>
+  </div>
+</div>
+
+<!-- Filters -->
+<div class="panel mb-4">
+  <div class="panel-body">
+    <div class="row gap-3" style="flex-wrap:wrap;align-items:end">
+      <div style="flex:2;min-width:240px">
+        <label class="h-eyebrow" style="color:var(--fg-2);display:block;margin-bottom:4px">Search</label>
+        <input id="f-q" class="in" placeholder="host, hostname, malware, ASN…"
+               style="width:100%;padding:8px 10px;font-family:var(--ff-mono);font-size:13px">
+      </div>
+      <div style="flex:1;min-width:140px">
+        <label class="h-eyebrow" style="color:var(--acc-amber);display:block;margin-bottom:4px">Malware</label>
+        <select id="f-malware" class="in" style="width:100%;padding:8px 10px;font-family:var(--ff-mono);font-size:13px">
+          <option value="">All</option>
+        </select>
+      </div>
+      <div style="flex:1;min-width:120px">
+        <label class="h-eyebrow" style="color:var(--acc-cyan);display:block;margin-bottom:4px">Country</label>
+        <select id="f-country" class="in" style="width:100%;padding:8px 10px;font-family:var(--ff-mono);font-size:13px">
+          <option value="">All</option>
+        </select>
+      </div>
+      <div style="flex:1;min-width:140px">
+        <label class="h-eyebrow" style="color:var(--acc-violet);display:block;margin-bottom:4px">Source</label>
+        <select id="f-source" class="in" style="width:100%;padding:8px 10px;font-family:var(--ff-mono);font-size:13px">
+          <option value="">All</option>
+        </select>
+      </div>
+      <div style="flex:1;min-width:160px">
+        <label class="h-eyebrow" style="color:var(--acc-lime);display:block;margin-bottom:4px">Hosting</label>
+        <select id="f-hosting" class="in" style="width:100%;padding:8px 10px;font-family:var(--ff-mono);font-size:13px">
+          <option value="">All</option>
+        </select>
+      </div>
+      <button class="btn ghost" id="btn-reset" style="white-space:nowrap">Reset</button>
+    </div>
+  </div>
+</div>
+
+<!-- Results table -->
+<div class="panel">
+  <div class="panel-head">
+    <h3>Results <span class="muted mono" style="font-size:11px;margin-left:4px" id="result-count">· loading…</span></h3>
+    <div class="grow"></div>
+    <button class="btn tiny ghost" onclick="openAdmiraltyLegend()" style="font-size:10px;letter-spacing:0.08em" title="What do A1/B3/D4 grades mean?">? Scoring</button>
+  </div>
+  <div class="panel-body" style="padding:0">
+    <div style="overflow-x:auto">
+      <table class="data-table" id="c2-table" style="width:100%;border-collapse:collapse;font-size:13px">
+        <thead>
+          <tr style="background:var(--bg-1);border-bottom:1px solid var(--line-1)">
+            <th style="text-align:left;padding:10px 12px;font:700 10px/1.4 var(--ff-mono);letter-spacing:0.12em;text-transform:uppercase;color:var(--fg-2)">Host</th>
+            <th style="text-align:left;padding:10px 12px;font:700 10px/1.4 var(--ff-mono);letter-spacing:0.12em;text-transform:uppercase;color:var(--fg-2)">Port</th>
+            <th style="text-align:left;padding:10px 12px;font:700 10px/1.4 var(--ff-mono);letter-spacing:0.12em;text-transform:uppercase;color:var(--fg-2)">Malware</th>
+            <th style="text-align:left;padding:10px 12px;font:700 10px/1.4 var(--ff-mono);letter-spacing:0.12em;text-transform:uppercase;color:var(--fg-2)">Country</th>
+            <th style="text-align:left;padding:10px 12px;font:700 10px/1.4 var(--ff-mono);letter-spacing:0.12em;text-transform:uppercase;color:var(--fg-2)">Hosting</th>
+            <th style="text-align:left;padding:10px 12px;font:700 10px/1.4 var(--ff-mono);letter-spacing:0.12em;text-transform:uppercase;color:var(--fg-2)">First Seen</th>
+            <th style="text-align:left;padding:10px 12px;font:700 10px/1.4 var(--ff-mono);letter-spacing:0.12em;text-transform:uppercase;color:var(--fg-2)">Last Seen</th>
+            <th style="text-align:left;padding:10px 12px;font:700 10px/1.4 var(--ff-mono);letter-spacing:0.12em;text-transform:uppercase;color:var(--fg-2)">Sources</th>
+            <th style="text-align:center;padding:10px 12px;font:700 10px/1.4 var(--ff-mono);letter-spacing:0.12em;text-transform:uppercase;color:var(--fg-2)" title="Admiralty grade">Grade</th>
+          </tr>
+        </thead>
+        <tbody id="c2-rows">
+          <tr><td colspan="9" style="text-align:center;padding:30px;color:var(--fg-2);font-family:var(--ff-mono)">Loading C2 inventory…</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Pagination -->
+    <div class="row" style="padding:12px;border-top:1px solid var(--line-1);align-items:center;flex-wrap:wrap;gap:10px">
+      <div style="font-size:11px;color:var(--fg-2);font-family:var(--ff-mono)" id="page-info">—</div>
+      <div class="grow"></div>
+      <select id="page-size" class="in" style="padding:4px 8px;font-family:var(--ff-mono);font-size:11px">
+        <option value="25">25 / page</option>
+        <option value="50" selected>50 / page</option>
+        <option value="100">100 / page</option>
+        <option value="200">200 / page</option>
+      </select>
+      <button class="btn tiny ghost" id="btn-prev">←  Prev</button>
+      <button class="btn tiny ghost" id="btn-next">Next  →</button>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+let state = {
+  offset:  0,
+  limit:   50,
+  q:       "",
+  malware: "",
+  country: "",
+  source:  "",
+  hosting: "",
+  total:   0,
+};
+
+// Source brand color hints (matches the rest of the platform)
+const sourceColors = {
+  feodo_tracker:  'amber',
+  threatfox:      'amber',
+  urlhaus:        'amber',
+  malware_bazaar: 'amber',
+  abusech:        'amber',
+  maltrail:       'cyan',
+  alienvault_otx: 'magenta',
+  otx:            'magenta',
+  'mitre-attack': 'lime',
+  malpedia:       'lime',
+  cisa:           'lime',
+  intezer:        'cyan',
+  actor_iocs:     'violet',
+  rss:            'violet',
+  html:           'violet',
+};
+function sourcePill(src) {
+  const c = sourceColors[src] || 'violet';
+  return `<span class="pill-bright ${c}" style="font-size:9px;letter-spacing:0.08em;font-family:var(--ff-mono);margin:0 3px 2px 0;display:inline-block">${H.escapeHtml(src)}</span>`;
+}
+
+function fmtDate(iso) {
+  if (!iso) return '<span style="color:var(--fg-2)">—</span>';
+  // Just date portion, no time, for the table
+  return iso.slice(0, 10);
+}
+
+async function loadData() {
+  const tbody = H.$("#c2-rows");
+  tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:30px;color:var(--fg-2);font-family:var(--ff-mono)">Loading…</td></tr>';
+
+  const params = new URLSearchParams({
+    limit:   state.limit,
+    offset:  state.offset,
+    q:       state.q,
+    malware: state.malware,
+    country: state.country,
+    source:  state.source,
+    hosting: state.hosting,
+  });
+  let data;
+  try {
+    data = await H.get("/api/c2?" + params.toString());
+  } catch (e) {
+    tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;padding:30px;color:var(--red-hot);font-family:var(--ff-mono)">Error: ${H.escapeHtml(e.message)}</td></tr>`;
+    return;
+  }
+
+  state.total = data.total;
+  H.$("#c2-total").textContent = data.total.toLocaleString();
+  H.$("#result-count").textContent = `· ${data.total.toLocaleString()} entries`;
+  H.$("#page-info").textContent = data.total === 0
+    ? "No results"
+    : `${(data.offset + 1).toLocaleString()}–${Math.min(data.offset + data.items.length, data.total).toLocaleString()} of ${data.total.toLocaleString()}`;
+
+  // Populate filter dropdowns (only on first load — keep user's selections)
+  if (!H.$("#f-malware").dataset.populated) {
+    populateFilter("#f-malware", data.malware_options);
+    populateFilter("#f-country", data.country_options);
+    populateFilter("#f-source",  data.source_options);
+    populateFilter("#f-hosting", data.hosting_options);
+    H.$("#f-malware").dataset.populated = "1";
+  }
+
+  // Top-level source pills in the header card
+  const srcPills = data.source_options.map(([s, n]) =>
+    `<span class="pill-bright ${sourceColors[s] || 'violet'}" style="font-size:10px;font-family:var(--ff-mono);margin:0 4px 4px 0;display:inline-block">${H.escapeHtml(s)} <span style="opacity:0.7">·${n.toLocaleString()}</span></span>`
+  ).join('');
+  H.$("#c2-source-pills").innerHTML = srcPills || '<span class="muted mono" style="font-size:11px">none yet</span>';
+
+  if (data.items.length === 0) {
+    tbody.innerHTML = `
+      <tr><td colspan="9" style="text-align:center;padding:40px;color:var(--fg-2);font-family:var(--ff-mono);font-size:12px;line-height:1.6">
+        <strong style="color:var(--acc-amber)">No C2 entries found.</strong><br>
+        ${data.total === 0
+          ? `Try importing data: <a href="/actors" style="color:var(--acc-cyan)">/actors</a> → MITRE/Maltrail/OTX, or <a href="/stealers" style="color:var(--acc-cyan)">/stealers</a> → ThreatFox/Maltrail.<br>Feodo Tracker auto-loads its blocklist on first /enrich query.`
+          : "No matches for the current filters. Try resetting."
+        }
+      </td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = data.items.map(row => {
+    const adm = row.admiralty || {};
+    const admPill = adm.code
+      ? `<span class="pill-bright ${adm.color}" style="font-size:9px;letter-spacing:0.1em;font-family:var(--ff-mono);cursor:help" title="${H.escapeHtml(adm.code)} · ${H.escapeHtml(adm.reliability_label || '')} / ${H.escapeHtml(adm.credibility_label || '')} — ${H.escapeHtml(adm.rationale || '')}">${adm.code}</span>`
+      : '<span class="muted mono" style="font-size:10px">—</span>';
+
+    const malwareCell = row.malware ? (
+      row.family_id
+        ? `<a href="/stealers/${encodeURIComponent(row.family_id)}" style="color:var(--acc-amber);text-decoration:none;font-family:var(--ff-mono);font-size:12px">${H.escapeHtml(row.malware)}</a>`
+        : row.actor_id
+          ? `<a href="/actors/${encodeURIComponent(row.actor_id)}" style="color:var(--acc-cyan);text-decoration:none;font-family:var(--ff-mono);font-size:12px">${H.escapeHtml(row.malware)}</a>`
+          : `<span style="color:var(--fg-1);font-family:var(--ff-mono);font-size:12px">${H.escapeHtml(row.malware)}</span>`
+    ) : '<span style="color:var(--fg-2)">—</span>';
+
+    const hostCell = row.hostname && row.hostname !== row.host
+      ? `<div style="font-family:var(--ff-mono);font-size:12px;color:var(--fg-0)"><a href="/enrich?type=domain&value=${encodeURIComponent(row.hostname)}" style="color:var(--acc-cyan);text-decoration:none">${H.escapeHtml(row.hostname)}</a></div><div style="font-family:var(--ff-mono);font-size:11px;color:var(--fg-2);margin-top:2px">${H.escapeHtml(row.host || '')}</div>`
+      : `<a href="/enrich?type=ip&value=${encodeURIComponent(row.host)}" style="color:var(--acc-cyan);text-decoration:none;font-family:var(--ff-mono);font-size:12px">${H.escapeHtml(row.host)}</a>`;
+
+    const portCell = row.port != null
+      ? `<span class="pill-bright lime" style="font-size:10px;font-family:var(--ff-mono);letter-spacing:0.04em">${row.port}</span>`
+      : '<span style="color:var(--fg-2)">—</span>';
+
+    const countryCell = row.country
+      ? `<span style="font-family:var(--ff-mono);font-size:12px;color:var(--fg-1)">${H.escapeHtml(row.country)}</span>`
+      : '<span style="color:var(--fg-2)">—</span>';
+
+    const hostingCell = row.hosting
+      ? `<span style="font-size:11px;color:var(--fg-1)" title="${row.asn ? 'AS' + row.asn : ''}">${H.escapeHtml(row.hosting.slice(0, 28))}${row.hosting.length > 28 ? '…' : ''}</span>`
+      : '<span style="color:var(--fg-2)">—</span>';
+
+    const sourcesCell = (row.sources || []).map(sourcePill).join('');
+
+    return `
+      <tr style="border-bottom:1px solid var(--line-1)">
+        <td style="padding:8px 12px;vertical-align:top">${hostCell}</td>
+        <td style="padding:8px 12px;vertical-align:top">${portCell}</td>
+        <td style="padding:8px 12px;vertical-align:top">${malwareCell}</td>
+        <td style="padding:8px 12px;vertical-align:top">${countryCell}</td>
+        <td style="padding:8px 12px;vertical-align:top">${hostingCell}</td>
+        <td style="padding:8px 12px;vertical-align:top;font-family:var(--ff-mono);font-size:11px;color:var(--fg-1)">${fmtDate(row.first_seen)}</td>
+        <td style="padding:8px 12px;vertical-align:top;font-family:var(--ff-mono);font-size:11px;color:var(--fg-1)">${fmtDate(row.last_seen)}</td>
+        <td style="padding:8px 12px;vertical-align:top;max-width:240px">${sourcesCell}</td>
+        <td style="padding:8px 12px;vertical-align:top;text-align:center">${admPill}</td>
+      </tr>
+    `;
+  }).join('');
+
+  // Pagination button state
+  H.$("#btn-prev").disabled = state.offset === 0;
+  H.$("#btn-next").disabled = (state.offset + state.limit) >= state.total;
+}
+
+function populateFilter(selector, options) {
+  const sel = H.$(selector);
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">All</option>' + options.map(([v, n]) =>
+    `<option value="${H.escapeHtml(v)}">${H.escapeHtml(v)} (${n.toLocaleString()})</option>`
+  ).join('');
+  sel.value = cur;
+}
+
+// Filter handlers — debounced for the search box, immediate for selects
+let _qTimer = null;
+H.$("#f-q").addEventListener("input", e => {
+  clearTimeout(_qTimer);
+  _qTimer = setTimeout(() => { state.q = e.target.value.trim(); state.offset = 0; loadData(); }, 250);
+});
+["#f-malware", "#f-country", "#f-source", "#f-hosting"].forEach(sel => {
+  H.$(sel).addEventListener("change", e => {
+    const key = sel.replace("#f-", "");
+    state[key] = e.target.value;
+    state.offset = 0;
+    loadData();
+  });
+});
+
+H.$("#btn-reset").addEventListener("click", () => {
+  H.$("#f-q").value = "";
+  H.$("#f-malware").value = "";
+  H.$("#f-country").value = "";
+  H.$("#f-source").value = "";
+  H.$("#f-hosting").value = "";
+  state = { ...state, q: "", malware: "", country: "", source: "", hosting: "", offset: 0 };
+  loadData();
+});
+
+H.$("#page-size").addEventListener("change", e => {
+  state.limit = parseInt(e.target.value, 10) || 50;
+  state.offset = 0;
+  loadData();
+});
+
+H.$("#btn-prev").addEventListener("click", () => {
+  state.offset = Math.max(0, state.offset - state.limit);
+  loadData();
+});
+H.$("#btn-next").addEventListener("click", () => {
+  if (state.offset + state.limit < state.total) {
+    state.offset += state.limit;
+    loadData();
+  }
+});
+
+// ===========================================================
+// Refresh buttons — pull fresh bulk data into c2_inventory.
+// These are the proper fix for "only 7 entries showing": the
+// previous build never bulk-ingested ThreatFox or persisted
+// Feodo, so the page only saw what was in stealer_iocs + actor_iocs.
+// ===========================================================
+async function refreshSource(endpoint, btnSel, labelRunning, labelDone) {
+  const btn = H.$(btnSel);
+  const status = H.$("#c2-refresh-status");
+  const orig = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = labelRunning;
+  status.style.color = "var(--acc-violet)";
+  status.textContent = "⟳ " + labelRunning + " — this can take 10-30 seconds…";
+  try {
+    const r = await H.post(endpoint, {});
+    if (!r.ok) {
+      status.style.color = "var(--red-hot)";
+      status.textContent = "✗ " + (r.error || "Refresh failed.");
+      return;
+    }
+    const fetched = r.rows_fetched ?? 0;
+    const ins     = r.rows_inserted ?? 0;
+    const upd     = r.rows_updated ?? 0;
+    const skipped = r.rows_skipped ?? 0;
+    status.style.color = "var(--acc-lime)";
+    status.textContent =
+      `✓ ${labelDone}: ${fetched.toLocaleString()} fetched · ` +
+      `${ins.toLocaleString()} new · ${upd.toLocaleString()} updated` +
+      (skipped ? ` · ${skipped} non-host indicators skipped` : "");
+    // Reload data so the table reflects the new rows
+    state.offset = 0;
+    loadData();
+  } catch (e) {
+    status.style.color = "var(--red-hot)";
+    status.textContent = "✗ " + e.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = orig;
+  }
+}
+
+H.$("#btn-refresh-threatfox").addEventListener("click", () =>
+  refreshSource("/api/c2/refresh/threatfox?days=7", "#btn-refresh-threatfox",
+                "Pulling ThreatFox last 7 days", "ThreatFox imported"));
+H.$("#btn-refresh-feodo").addEventListener("click", () =>
+  refreshSource("/api/c2/refresh/feodo", "#btn-refresh-feodo",
+                "Refreshing Feodo blocklist", "Feodo imported"));
+
+loadData();
+</script>
+{% endblock %}

@@ -1,0 +1,396 @@
+{% extends "base.html" %}
+{% block title %}Campaigns — Hokage Intel{% endblock %}
+{% block content %}
+
+<h1 class="h-section">Campaigns</h1>
+<p class="muted mono mb-5" style="font-size:11px;letter-spacing:0.1em;text-transform:uppercase">Group related IOCs into named investigations · track over time</p>
+
+<div class="panel">
+  <div class="toolbar">
+    <select class="in" id="f-status" style="min-width:160px">
+      <option value="all">All status</option>
+      <option value="growing">Growing</option>
+      <option value="active">Active</option>
+      <option value="dormant">Dormant</option>
+      <option value="closed">Closed</option>
+    </select>
+    <input class="in" id="f-q" placeholder="Search name or attribution..." />
+    <div class="grow"></div>
+    <button class="btn ghost" id="btn-generate" title="Use AI to propose campaigns based on threat actor or country">⚡ Generate</button>
+    <button class="btn primary" id="btn-add">+ New campaign</button>
+  </div>
+  <table class="tbl" id="camp-tbl">
+    <thead>
+      <tr>
+        <th style="width:100px">Status</th>
+        <th>Name</th>
+        <th>Attribution</th>
+        <th style="width:80px">IOCs</th>
+        <th style="width:120px">Last activity</th>
+        <th style="width:120px">Created</th>
+        <th style="width:80px"></th>
+      </tr>
+    </thead>
+    <tbody><tr class="empty"><td colspan="7">Loading...</td></tr></tbody>
+  </table>
+</div>
+
+<div id="modal" class="hidden"></div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+let _all = [];
+async function load() {
+  const data = await H.get("/api/campaigns");
+  _all = data.items;
+  render();
+}
+
+function render() {
+  const s = H.$("#f-status").value;
+  const q = H.$("#f-q").value.trim().toLowerCase();
+  const filtered = _all.filter(c => {
+    if (s !== "all" && c.status !== s) return false;
+    if (q && !(c.name.toLowerCase().includes(q) || (c.attribution || "").toLowerCase().includes(q))) return false;
+    return true;
+  });
+  const tb = H.$("#camp-tbl tbody");
+  tb.innerHTML = "";
+  if (!filtered.length) {
+    tb.innerHTML = `<tr class="empty"><td colspan="7">No campaigns yet. Create one to start tracking.</td></tr>`;
+    return;
+  }
+  filtered.forEach(c => {
+    const tr = H.el("tr");
+    const ioc_count = (c.ioc_ids || []).length;
+    const statusClass = { growing: "warn", active: "err", dormant: "dim", closed: "dim" }[c.status] || "dim";
+    tr.innerHTML = `
+      <td><span class="pill ${statusClass}">${c.status}</span></td>
+      <td>
+        <strong><a href="/campaigns/${encodeURIComponent(c.id)}" style="color:var(--fg-1);text-decoration:none;border-bottom:1px solid var(--line-1)">${H.escapeHtml(c.name)}</a></strong>
+        <div class="muted mono" style="font-size:10px;margin-top:3px">${H.escapeHtml((c.description || "").slice(0, 140))}</div>
+      </td>
+      <td class="mono dim" style="font-size:11px">${H.escapeHtml(c.attribution || "—")}</td>
+      <td class="mono">${ioc_count}</td>
+      <td class="mono dim">${H.relTime(c.last_activity)}</td>
+      <td class="mono dim">${H.relTime(c.created_at)}</td>
+      <td class="row-action">
+        <a class="btn tiny ghost" href="/campaigns/${encodeURIComponent(c.id)}">Open</a>
+        <button class="btn tiny ghost" data-del="${c.id}">Del</button>
+      </td>
+    `;
+    tr.querySelector("[data-del]").onclick = async () => {
+      if (!confirm(`Delete campaign "${c.name}"?`)) return;
+      try {
+        await H.del(`/api/campaigns/${c.id}`);
+        H.toast("Deleted.", "ok"); load();
+      } catch (e) { H.toast(e.message, "err"); }
+    };
+    tb.appendChild(tr);
+  });
+}
+
+H.$("#f-status").addEventListener("change", render);
+let qT; H.$("#f-q").addEventListener("input", () => { clearTimeout(qT); qT = setTimeout(render, 150); });
+
+H.$("#btn-add").addEventListener("click", () => {
+  const m = H.$("#modal");
+  m.classList.remove("hidden");
+  m.innerHTML = `
+    <div class="modal-mask">
+      <div class="modal">
+        <div class="panel-head"><h3>New campaign</h3>
+          <div class="grow"></div>
+          <button class="btn tiny ghost" id="m-close">✕</button>
+        </div>
+        <div class="panel-body">
+          <div class="field"><label class="lab">Name</label><input class="in" id="m-name" placeholder="e.g. Operation Quicksand" autofocus></div>
+          <div class="field"><label class="lab">Description</label><textarea class="in" id="m-desc" placeholder="Short summary of what you're tracking..."></textarea></div>
+          <div class="field"><label class="lab">Status</label>
+            <select class="in" id="m-status">
+              <option value="growing">growing</option>
+              <option value="active">active</option>
+              <option value="dormant">dormant</option>
+              <option value="closed">closed</option>
+            </select>
+          </div>
+          <div class="field"><label class="lab">Attribution (optional)</label><input class="in" id="m-attr" placeholder="e.g. APT28, FIN7, Unknown"></div>
+          <div class="field"><label class="lab">Tags (comma-separated)</label><input class="in" id="m-tags" placeholder="ransomware, energy-sector"></div>
+          <div class="field"><label class="lab">Notes</label><textarea class="in" id="m-notes"></textarea></div>
+          <div class="row gap-3">
+            <button class="btn primary" id="m-save">Save</button>
+            <button class="btn ghost" id="m-cancel">Cancel</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+  const close = () => { m.classList.add("hidden"); m.innerHTML = ""; };
+  H.$("#m-close").onclick = close;
+  H.$("#m-cancel").onclick = close;
+  H.$("#m-save").onclick = async () => {
+    const name = H.$("#m-name").value.trim();
+    if (!name) { H.toast("Name required.", "err"); return; }
+    const tags = H.$("#m-tags").value.split(",").map(t => t.trim()).filter(Boolean);
+    try {
+      await H.post("/api/campaigns", {
+        name,
+        description: H.$("#m-desc").value,
+        status: H.$("#m-status").value,
+        attribution: H.$("#m-attr").value || null,
+        tags,
+        notes: H.$("#m-notes").value || null,
+      });
+      H.toast("Campaign created.", "ok"); close(); load();
+    } catch (e) { H.toast(e.message, "err"); }
+  };
+});
+
+// =====================================================================
+// AI Campaign Generator modal
+// =====================================================================
+
+H.$("#btn-generate").addEventListener("click", () => openGeneratorModal());
+
+let _proposals = [];          // current set of proposals from the LLM
+let _selectedProposals = new Set();  // proposal_ids selected for accept
+
+function openGeneratorModal() {
+  const m = H.$("#modal");
+  m.classList.remove("hidden");
+  m.innerHTML = `
+    <div class="modal-bg" onclick="closeGen()"></div>
+    <div class="modal-box" style="max-width:780px;max-height:90vh;overflow:auto">
+      <div class="panel-head" style="border-bottom:1px solid var(--line-1);padding:14px 18px">
+        <h3>⚡ Generate campaigns</h3>
+        <div class="grow"></div>
+        <button class="btn tiny ghost" onclick="closeGen()">✕</button>
+      </div>
+      <div class="panel-body" style="padding:18px">
+        <p class="muted mono" style="font-size:11px;line-height:1.6;margin-bottom:14px">
+          Pick a mode + enter an APT name or country. The configured LLM (see <a href="/settings" style="color:var(--acc-cyan)">/settings</a>) proposes campaigns; the platform attaches IOCs, families, and feed mentions from your local data.
+        </p>
+
+        <div class="row gap-3" style="margin-bottom:14px;flex-wrap:wrap;align-items:flex-end">
+          <div>
+            <label class="h-eyebrow" style="display:block;margin-bottom:4px;color:var(--acc-cyan)">Mode</label>
+            <select class="in" id="gen-mode" style="padding:8px 10px;font-size:13px">
+              <option value="actor">By APT name</option>
+              <option value="country">By country</option>
+            </select>
+          </div>
+          <div style="flex:1;min-width:240px;position:relative">
+            <label class="h-eyebrow" style="display:block;margin-bottom:4px;color:var(--acc-cyan)" id="gen-q-label">APT name</label>
+            <input class="in" id="gen-q" placeholder="e.g. Lazarus" autocomplete="off" style="width:100%;padding:8px 10px;font-family:var(--ff-mono);font-size:13px">
+            <div id="gen-ac" style="display:none;position:absolute;top:100%;left:0;right:0;background:var(--bg-0);border:1px solid var(--line-1);max-height:200px;overflow:auto;z-index:10"></div>
+          </div>
+          <button class="btn primary" id="gen-go">Generate</button>
+        </div>
+
+        <div id="gen-status" style="font-size:11px;font-family:var(--ff-mono);color:var(--fg-2);margin-bottom:10px"></div>
+        <div id="gen-proposals"></div>
+
+        <div id="gen-actions" style="display:none;border-top:1px solid var(--line-1);padding-top:14px;margin-top:14px">
+          <div class="row gap-2">
+            <span class="muted mono" id="gen-accept-count" style="font-size:11px"></span>
+            <div class="grow"></div>
+            <button class="btn ghost" onclick="closeGen()">Cancel</button>
+            <button class="btn primary" id="gen-accept">Accept selected →</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  H.$("#gen-mode").addEventListener("change", () => {
+    const m = H.$("#gen-mode").value;
+    H.$("#gen-q-label").textContent = m === "actor" ? "APT name" : "Country";
+    H.$("#gen-q").placeholder = m === "actor" ? "e.g. Lazarus" : "e.g. United States";
+    H.$("#gen-q").value = "";
+    H.$("#gen-ac").style.display = "none";
+  });
+
+  let acTimer = null;
+  H.$("#gen-q").addEventListener("input", e => {
+    clearTimeout(acTimer);
+    acTimer = setTimeout(() => loadAutocomplete(), 150);
+  });
+  H.$("#gen-q").addEventListener("focus", () => loadAutocomplete());
+  // Hide autocomplete on outside click
+  document.addEventListener("click", e => {
+    if (!e.target.closest("#gen-q") && !e.target.closest("#gen-ac")) {
+      const ac = H.$("#gen-ac");
+      if (ac) ac.style.display = "none";
+    }
+  });
+
+  H.$("#gen-go").addEventListener("click", () => runGeneration());
+  H.$("#gen-q").addEventListener("keydown", e => {
+    if (e.key === "Enter") runGeneration();
+  });
+}
+
+window.closeGen = function () {
+  H.$("#modal").classList.add("hidden");
+  H.$("#modal").innerHTML = "";
+  _proposals = [];
+  _selectedProposals.clear();
+};
+
+async function loadAutocomplete() {
+  const mode = H.$("#gen-mode").value;
+  const q = H.$("#gen-q").value.trim();
+  let data;
+  try {
+    data = await H.get(`/api/campaigns/generate/autocomplete?mode=${mode}&q=${encodeURIComponent(q)}`);
+  } catch (e) { return; }
+  const ac = H.$("#gen-ac");
+  if (!data.items || !data.items.length) {
+    ac.style.display = "none"; return;
+  }
+  ac.innerHTML = data.items.map(it => `
+    <div class="ac-row" data-val="${H.escapeHtml(it.value)}"
+         style="padding:6px 10px;cursor:pointer;font-family:var(--ff-mono);font-size:12px;border-bottom:1px solid var(--line-1)"
+         onmouseover="this.style.background='var(--bg-1)'"
+         onmouseout="this.style.background=''">
+      ${H.escapeHtml(it.label)}
+    </div>
+  `).join("");
+  ac.style.display = "block";
+  ac.querySelectorAll(".ac-row").forEach(r => {
+    r.addEventListener("click", () => {
+      H.$("#gen-q").value = r.dataset.val;
+      ac.style.display = "none";
+    });
+  });
+}
+
+async function runGeneration() {
+  const mode = H.$("#gen-mode").value;
+  const q = H.$("#gen-q").value.trim();
+  if (!q) { H.toast("Enter an APT name or country first.", "err"); return; }
+
+  const status = H.$("#gen-status");
+  const props = H.$("#gen-proposals");
+  const actions = H.$("#gen-actions");
+
+  status.style.color = "var(--acc-violet)";
+  status.innerHTML = `⟳ Asking the LLM for ${mode === "actor" ? "campaigns attributed to '" + H.escapeHtml(q) + "'" : "campaigns targeting '" + H.escapeHtml(q) + "'"} … this typically takes 10-30 seconds`;
+  props.innerHTML = "";
+  actions.style.display = "none";
+
+  let data;
+  try {
+    data = await H.post("/api/campaigns/generate", { mode, query: q });
+  } catch (e) {
+    status.style.color = "var(--red-hot)";
+    status.textContent = "✗ Request failed: " + e.message;
+    return;
+  }
+  if (!data.ok) {
+    status.style.color = "var(--red-hot)";
+    status.innerHTML = "✗ " + H.escapeHtml(data.error || "Generation failed.");
+    return;
+  }
+  _proposals = data.proposals || [];
+  _selectedProposals = new Set(_proposals.map(p => p.proposal_id));  // select all by default
+
+  if (!_proposals.length) {
+    status.style.color = "var(--acc-amber)";
+    status.innerHTML = `⚠ The LLM didn't return any named campaigns for "${H.escapeHtml(q)}". This usually means either the actor/country isn't well-documented under that name, or the LLM was uncertain and returned an empty list (the prompt instructs it not to invent names).`;
+    return;
+  }
+
+  status.style.color = "var(--acc-lime)";
+  status.innerHTML = `✓ ${_proposals.length} draft proposal${_proposals.length === 1 ? '' : 's'}. Review and accept the ones you want.`;
+  renderProposals();
+  actions.style.display = "block";
+  updateAcceptCount();
+}
+
+function renderProposals() {
+  const host = H.$("#gen-proposals");
+  host.innerHTML = _proposals.map(p => {
+    const checked = _selectedProposals.has(p.proposal_id) ? "checked" : "";
+    const confColor = { high: "lime", medium: "amber", low: "violet" }[p.confidence] || "violet";
+    const sectorPills = (p.target_sectors || []).slice(0, 4).map(s =>
+      `<span class="pill-bright magenta" style="font-size:9px;font-family:var(--ff-mono)">${H.escapeHtml(s)}</span>`
+    ).join("");
+    const countryPills = (p.target_countries || []).slice(0, 5).map(c =>
+      `<span class="pill-bright cyan" style="font-size:9px;font-family:var(--ff-mono)">${H.escapeHtml(c)}</span>`
+    ).join("");
+    const sourceLinks = (p.sources_cited || []).slice(0, 3).map(u =>
+      `<a href="${H.escapeHtml(u)}" target="_blank" rel="noopener" style="font-size:10px;color:var(--acc-cyan);font-family:var(--ff-mono);margin-right:8px">${H.escapeHtml(new URL(u).hostname)}↗</a>`
+    ).join("");
+
+    return `
+      <div class="prop-card" data-pid="${H.escapeHtml(p.proposal_id)}" style="border:1px solid var(--line-1);margin-bottom:10px;padding:12px 14px;background:var(--bg-1)">
+        <div class="row" style="align-items:flex-start;gap:10px">
+          <input type="checkbox" class="prop-check" data-pid="${H.escapeHtml(p.proposal_id)}" ${checked} style="margin-top:4px;transform:scale(1.2);accent-color:var(--red)">
+          <div style="flex:1">
+            <div class="row" style="align-items:baseline;gap:8px;flex-wrap:wrap">
+              <strong style="color:var(--fg-0);font-size:14px">${H.escapeHtml(p.name)}</strong>
+              <span class="pill-bright ${confColor}" style="font-size:9px;font-family:var(--ff-mono)">${H.escapeHtml(p.confidence)}</span>
+              ${p.attribution && p.attribution !== "Unknown"
+                ? `<span style="font-size:11px;color:var(--fg-2);font-family:var(--ff-mono)">→ ${H.escapeHtml(p.attribution)}${p.actor_id ? ` <span style="color:var(--acc-lime)">(in DB)</span>` : ` <span style="color:var(--acc-amber)">(unknown actor)</span>`}</span>`
+                : ""}
+              ${p.date_window ? `<span style="font-size:10px;color:var(--fg-2);font-family:var(--ff-mono)">· ${H.escapeHtml(p.date_window)}</span>` : ""}
+            </div>
+            <div style="font-size:12px;color:var(--fg-1);line-height:1.5;margin-top:6px">${H.escapeHtml(p.description)}</div>
+            <div class="row gap-2" style="margin-top:8px;flex-wrap:wrap">
+              ${sectorPills}${countryPills}
+            </div>
+            <div class="row" style="margin-top:8px;gap:14px;font-size:11px;font-family:var(--ff-mono);color:var(--fg-2);flex-wrap:wrap">
+              <span><strong style="color:var(--acc-lime)">${(p.matched_actor_iocs || []).length}</strong> actor IOCs</span>
+              <span><strong style="color:var(--acc-amber)">${(p.matched_stealer_iocs || []).length}</strong> family IOCs</span>
+              <span><strong style="color:var(--acc-cyan)">${(p.matched_feeds || []).length}</strong> feed mentions</span>
+              ${(p.family_ids || []).length ? `<span><strong style="color:var(--acc-magenta)">${p.family_ids.length}</strong> families matched</span>` : ""}
+            </div>
+            ${sourceLinks ? `<div style="margin-top:6px">${sourceLinks}</div>` : ""}
+          </div>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  host.querySelectorAll(".prop-check").forEach(cb => {
+    cb.addEventListener("change", e => {
+      const pid = e.target.dataset.pid;
+      if (e.target.checked) _selectedProposals.add(pid);
+      else _selectedProposals.delete(pid);
+      updateAcceptCount();
+    });
+  });
+}
+
+function updateAcceptCount() {
+  const n = _selectedProposals.size;
+  H.$("#gen-accept-count").textContent = `${n} selected of ${_proposals.length}`;
+  H.$("#gen-accept").disabled = n === 0;
+}
+
+document.addEventListener("click", async e => {
+  if (e.target.id !== "gen-accept") return;
+  if (_selectedProposals.size === 0) return;
+  e.target.disabled = true;
+  e.target.textContent = "Saving…";
+  let created = 0, failed = 0;
+  for (const p of _proposals) {
+    if (!_selectedProposals.has(p.proposal_id)) continue;
+    try {
+      await H.post("/api/campaigns/generate/accept", { proposal: p });
+      created++;
+    } catch (err) {
+      console.error("accept failed", err);
+      failed++;
+    }
+  }
+  H.toast(`Created ${created} campaign${created === 1 ? '' : 's'}${failed ? ` · ${failed} failed` : ''}`, failed ? "warn" : "ok");
+  closeGen();
+  load();
+});
+
+load();
+</script>
+{% endblock %}

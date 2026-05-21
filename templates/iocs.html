@@ -1,0 +1,216 @@
+{% extends "base.html" %}
+{% block title %}IOC Library — Hokage Intel{% endblock %}
+{% block content %}
+
+<h1 class="h-section">IOC library</h1>
+<p class="muted mono mb-5" style="font-size:11px;letter-spacing:0.1em;text-transform:uppercase">Indicators extracted from feeds + manual additions · click an IOC to enrich</p>
+
+<div class="panel">
+  <div class="toolbar">
+    <select class="in" id="f-type">
+      <option value="all">All types</option>
+      <option value="ip">IP</option>
+      <option value="domain">Domain</option>
+      <option value="url">URL</option>
+      <option value="md5">MD5</option>
+      <option value="sha1">SHA1</option>
+      <option value="sha256">SHA256</option>
+      <option value="cve">CVE</option>
+      <option value="email">Email</option>
+      <option value="asn">ASN</option>
+    </select>
+    <select class="in" id="f-sev">
+      <option value="all">All severity</option>
+      <option value="critical">Critical</option>
+      <option value="high">High</option>
+      <option value="medium">Medium</option>
+      <option value="low">Low</option>
+      <option value="info">Info</option>
+    </select>
+    <input class="in" id="f-q" placeholder="Search value..." />
+    <div class="grow"></div>
+    <button class="btn primary" id="btn-add">+ Add IOC</button>
+  </div>
+  <table class="tbl" id="iocs-tbl">
+    <thead>
+      <tr>
+        <th style="width:80px">Type</th>
+        <th>Value</th>
+        <th style="width:80px">Sev</th>
+        <th style="width:80px">Conf</th>
+        <th style="width:120px">Last seen</th>
+        <th style="width:200px"></th>
+      </tr>
+    </thead>
+    <tbody><tr class="empty"><td colspan="6">Loading...</td></tr></tbody>
+  </table>
+</div>
+
+<div id="modal" class="hidden"></div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+async function load() {
+  const params = { limit: 300 };
+  const t = H.$("#f-type").value; if (t !== "all") params.type = t;
+  const s = H.$("#f-sev").value;  if (s !== "all") params.severity = s;
+  const q = H.$("#f-q").value.trim(); if (q) params.q = q;
+  const data = await H.get("/api/iocs", params);
+  const tb = H.$("#iocs-tbl tbody");
+  tb.innerHTML = "";
+  if (!data.items.length) {
+    tb.innerHTML = `<tr class="empty"><td colspan="6">No IOCs. Add one or wait for ingest.</td></tr>`;
+    return;
+  }
+  data.items.forEach(i => {
+    const tr = H.el("tr");
+    tr.innerHTML = `
+      <td><span class="pill dim">${i.type}</span></td>
+      <td class="ioc-val">${H.escapeHtml(i.value)}</td>
+      <td>${H.sev(i.severity)}</td>
+      <td class="mono">${i.confidence}</td>
+      <td class="mono dim">${H.relTime(i.last_seen)}</td>
+      <td class="row-action">
+        <a class="btn tiny ghost" href="/enrich?type=${encodeURIComponent(i.type)}&value=${encodeURIComponent(i.value)}">Enrich</a>
+        <button class="btn tiny ghost" data-camp="${i.id}">+ Camp</button>
+        <button class="btn tiny ghost" data-del="${i.id}">Del</button>
+      </td>
+    `;
+    tr.querySelector("[data-del]").onclick = async () => {
+      if (!confirm(`Delete ${i.value}?`)) return;
+      await H.del(`/api/iocs/${i.id}`);
+      H.toast("Deleted.", "ok"); load();
+    };
+    tr.querySelector("[data-camp]").onclick = () => openCampPicker(i);
+    tb.appendChild(tr);
+  });
+}
+
+async function openCampPicker(ioc) {
+  const m = H.$("#modal");
+  m.classList.remove("hidden");
+  m.innerHTML = `
+    <div class="modal-mask">
+      <div class="modal">
+        <div class="panel-head"><h3>Add IOC to campaign</h3>
+          <div class="grow"></div>
+          <button class="btn tiny ghost" id="m-close">✕</button>
+        </div>
+        <div class="panel-body">
+          <div class="muted mono mb-3" style="font-size:11px">
+            <span class="pill dim">${ioc.type}</span> <strong>${H.escapeHtml(ioc.value)}</strong>
+          </div>
+          <div id="camp-list">
+            <div class="muted mono">Loading campaigns...</div>
+          </div>
+          <div class="row gap-3 mt-4" style="border-top:1px solid var(--line-0);padding-top:12px">
+            <input class="in" id="m-newname" placeholder="...or create new campaign with this name" style="flex:1">
+            <button class="btn primary" id="m-newgo">Create + add</button>
+          </div>
+          <div class="row gap-3 mt-3">
+            <button class="btn ghost" id="m-cancel">Cancel</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+  const close = () => { m.classList.add("hidden"); m.innerHTML = ""; };
+  H.$("#m-close").onclick = close;
+  H.$("#m-cancel").onclick = close;
+
+  // Load campaigns
+  try {
+    const data = await H.get("/api/campaigns");
+    const list = H.$("#camp-list");
+    if (!data.items.length) {
+      list.innerHTML = `<div class="muted mono">No campaigns yet — create one below.</div>`;
+    } else {
+      list.innerHTML = data.items.map(c => {
+        const inIt = (c.ioc_ids || []).includes(ioc.id);
+        return `
+          <div class="row gap-3" style="padding:8px;border-bottom:1px solid var(--line-0);align-items:center">
+            <div class="grow">
+              <strong>${H.escapeHtml(c.name)}</strong>
+              <span class="muted mono" style="font-size:10px;margin-left:8px">${(c.ioc_ids || []).length} IOCs</span>
+            </div>
+            ${inIt
+              ? '<span class="pill ok">already in</span>'
+              : `<button class="btn tiny primary" data-add="${c.id}">Add</button>`}
+          </div>
+        `;
+      }).join("");
+      list.querySelectorAll("[data-add]").forEach(btn => {
+        btn.onclick = async () => {
+          try {
+            await H.post(`/api/campaigns/${btn.dataset.add}/iocs/add`, { ioc_ids: [ioc.id] });
+            H.toast("Added to campaign.", "ok"); close();
+          } catch (e) { H.toast(e.message, "err"); }
+        };
+      });
+    }
+  } catch (e) {
+    H.$("#camp-list").innerHTML = `<div class="muted mono err">${H.escapeHtml(e.message)}</div>`;
+  }
+
+  // Create new campaign with this IOC
+  H.$("#m-newgo").onclick = async () => {
+    const name = H.$("#m-newname").value.trim();
+    if (!name) { H.toast("Name required.", "err"); return; }
+    try {
+      const r = await H.post("/api/campaigns", {
+        name, ioc_ids: [ioc.id], status: "growing", tags: [],
+      });
+      H.toast("Campaign created with this IOC.", "ok");
+      close();
+    } catch (e) { H.toast(e.message, "err"); }
+  };
+}
+
+H.$$("#f-type, #f-sev").forEach(s => s.addEventListener("change", load));
+let qT; H.$("#f-q").addEventListener("input", () => { clearTimeout(qT); qT = setTimeout(load, 250); });
+
+H.$("#btn-add").addEventListener("click", () => {
+  const m = H.$("#modal");
+  m.classList.remove("hidden");
+  m.innerHTML = `
+    <div class="modal-mask">
+      <div class="modal">
+        <div class="panel-head"><h3>Add IOC</h3>
+          <div class="grow"></div>
+          <button class="btn tiny ghost" id="m-close">✕</button>
+        </div>
+        <div class="panel-body">
+          <div class="field"><label class="lab">Value</label><input class="in" id="m-value" placeholder="e.g. 1.2.3.4 or evil.com or sha256..." autofocus></div>
+          <div class="field"><label class="lab">Severity</label>
+            <select class="in" id="m-sev">
+              <option value="info">info</option><option value="low">low</option>
+              <option value="medium">medium</option><option value="high">high</option>
+              <option value="critical">critical</option>
+            </select>
+          </div>
+          <div class="field"><label class="lab">Notes</label><textarea class="in" id="m-notes"></textarea></div>
+          <div class="row gap-3">
+            <button class="btn primary" id="m-save">Save IOC</button>
+            <button class="btn ghost" id="m-cancel">Cancel</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+  const close = () => { m.classList.add("hidden"); m.innerHTML = ""; };
+  H.$("#m-close").onclick = close;
+  H.$("#m-cancel").onclick = close;
+  H.$("#m-save").onclick = async () => {
+    const v = H.$("#m-value").value.trim();
+    if (!v) { H.toast("Value required.", "err"); return; }
+    try {
+      await H.post("/api/iocs", { value: v, severity: H.$("#m-sev").value, notes: H.$("#m-notes").value });
+      H.toast("Added.", "ok"); close(); load();
+    } catch (err) { H.toast(err.message, "err"); }
+  };
+});
+
+load();
+</script>
+{% endblock %}

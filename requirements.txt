@@ -1,0 +1,41 @@
+# Hokage Intel — Python dependencies
+#
+# Compatible with Python 3.11, 3.12, 3.13, and 3.14.
+# All packages have pre-built wheels — no C compilation required.
+# AGPL-3.0 compatible licenses only.
+
+# --- Web framework ---
+fastapi>=0.110.0
+uvicorn[standard]>=0.27.0
+jinja2>=3.1.3
+python-multipart>=0.0.9
+sse-starlette>=2.0.0
+
+# --- HTTP / async ---
+httpx>=0.27.0
+websockets>=12.0
+
+# --- Scheduling ---
+APScheduler>=3.10.4
+
+# --- Parsing (stdlib html.parser only — no lxml needed) ---
+feedparser>=6.0.11
+beautifulsoup4>=4.12.3
+
+# --- IOC / network ---
+tldextract>=5.1.0
+dnspython>=2.6.0
+mmh3>=4.1.0
+python-whois>=0.9.4
+
+# --- Misc ---
+python-dateutil>=2.9.0
+pyyaml>=6.0.1
+
+# --- Optional power-user extras (uncomment to enable) ---
+# These pull heavier deps. The platform gracefully degrades when they're
+# missing — Telegram ingest no-ops, AI module disables — so installing them
+# is opt-in.
+#
+# telethon>=1.34.0      # Telegram channel ingestion
+litellm>=1.40.0        # AI module (Anthropic/OpenAI/Gemini/Groq/xAI/OpenRouter/Ollama)

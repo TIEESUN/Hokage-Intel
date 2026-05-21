@@ -1,0 +1,571 @@
+{% extends "base.html" %}
+{% block title %}Threat Actors — Hokage Intel{% endblock %}
+{% block content %}
+
+<h1 class="h-section">Threat Actor Encyclopedia</h1>
+<p class="muted mono mb-5" style="font-size:11px;letter-spacing:0.1em;text-transform:uppercase">
+  MITRE ATT&CK · aliases · TTPs · software · IOCs · external references
+</p>
+
+<div id="status" class="panel mb-5">
+  <div class="panel-body">
+    <div class="stat-row" style="margin-bottom:0;border-bottom:0">
+      <div class="stat hit">
+        <span class="label">Actors in DB</span>
+        <span class="value" id="s-total">—</span>
+      </div>
+      <div class="stat">
+        <span class="label">From MITRE ATT&CK</span>
+        <span class="value" id="s-mitre">—</span>
+      </div>
+      <div class="stat warn-stat">
+        <span class="label">From Malpedia</span>
+        <span class="value" id="s-malp">—</span>
+      </div>
+      <div class="stat muted-stat">
+        <span class="label">Malware families</span>
+        <span class="value" id="s-fams">—</span>
+      </div>
+      <div class="stat danger">
+        <span class="label">Last refreshed</span>
+        <span class="value" id="s-updated" style="font-size:14px">—</span>
+      </div>
+    </div>
+    <div class="row gap-3 mt-4" style="flex-wrap:wrap">
+      <button class="btn primary" id="btn-import-mitre">1. Import MITRE ATT&CK</button>
+      <button class="btn ghost"   id="btn-import-malpedia">2. Enrich with Malpedia (descriptions, malware families, references)</button>
+      <button class="btn ghost"   id="btn-import-maltrail-all">3. Pull IOCs from ALL Maltrail APT files (no key needed)</button>
+      <button class="btn ghost"   id="btn-import-otx-all">4. Pull IOCs from OTX for ALL actors (needs OTX key)</button>
+    </div>
+    <div class="row gap-3 mt-2" style="flex-wrap:wrap;font-size:11px">
+      <span class="muted mono" style="letter-spacing:0.08em">Advanced:</span>
+      <a href="#" id="btn-import-maltrail-refresh" style="color:var(--acc-amber);font-family:var(--ff-mono);font-size:11px">↻ Maltrail (force-refresh cache)</a>
+      <a href="#" id="btn-import-otx" style="color:var(--acc-magenta);font-family:var(--ff-mono);font-size:11px">↻ OTX next 10 actors only</a>
+    </div>
+    <div class="muted mono mt-3" style="font-size:11px;line-height:1.6">
+      Run in order. <strong style="color:var(--acc-cyan)">(1)</strong> downloads the MITRE ATT&amp;CK STIX bundle (~30MB, 15-30s) for ~150 named groups + TTPs + software descriptions.
+      <strong style="color:var(--acc-amber)">(2)</strong> downloads Malpedia's actor + malware family + reference catalogue (~5MB, no API key required), enriches existing MITRE actors with vendor descriptions, and attaches malware families to each APT (e.g. APT28 ↔ XAgent, Sednit, Zebrocy).
+      <strong style="color:var(--acc-cyan)">(3)</strong> walks <a href="https://github.com/stamparm/maltrail" target="_blank" style="color:var(--acc-cyan)">maltrail</a>'s <code>apt_*.txt</code> trail files, matches each to actors in your DB by alias, and persists IPs/domains/URLs with reference citations from the original AV reports. MIT-licensed, no key, ~7-day local cache.
+      <strong style="color:var(--acc-magenta)">(4)</strong> walks each actor through OTX pulses, pulling attributed IOCs into the local DB so the Actor Linker tool can suggest attribution.
+    </div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="toolbar">
+    <input class="in" id="f-q" placeholder="Search by name, alias, or description…" style="flex:1">
+    <select class="in" id="f-mot" style="min-width:200px">
+      <option value="">All motivations</option>
+      <option value="financial">Financial</option>
+      <option value="espionage">Espionage</option>
+      <option value="ideology">Ideology</option>
+      <option value="notoriety">Notoriety</option>
+      <option value="dominance">Dominance</option>
+    </select>
+  </div>
+  <table class="tbl" id="actors-tbl">
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Aliases</th>
+        <th style="width:140px">Origin</th>
+        <th style="width:90px">Software</th>
+        <th style="width:90px">TTPs</th>
+        <th style="width:90px">Source</th>
+        <th style="width:120px">Updated</th>
+      </tr>
+    </thead>
+    <tbody><tr class="empty"><td colspan="7">Loading…</td></tr></tbody>
+  </table>
+  <div id="actors-pager" class="row gap-2" style="padding:12px 16px;border-top:1px solid var(--line-0);align-items:center;flex-wrap:wrap">
+    <span style="font:500 11px/1 var(--ff-mono);letter-spacing:0.08em;color:var(--fg-2)" id="pg-summary">—</span>
+    <div class="grow"></div>
+    <button class="btn tiny ghost" id="pg-first" title="First page">«</button>
+    <button class="btn tiny ghost" id="pg-prev"  title="Previous">‹ Prev</button>
+    <div id="pg-numbers" class="row gap-1" style="align-items:center"></div>
+    <button class="btn tiny ghost" id="pg-next"  title="Next">Next ›</button>
+    <button class="btn tiny ghost" id="pg-last"  title="Last page">»</button>
+  </div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+async function loadStatus() {
+  const s = await H.get("/api/actors/stats");
+  H.$("#s-total").textContent = (s.total || 0).toLocaleString();
+  H.$("#s-mitre").textContent = (s.mitre || 0).toLocaleString();
+  H.$("#s-malp").textContent  = (s.malpedia || 0).toLocaleString();
+  H.$("#s-fams").textContent  = (s.families || 0).toLocaleString();
+  H.$("#s-updated").textContent = s.last_updated ? H.relTime(s.last_updated) : "never";
+}
+
+const ALIAS_COLORS = ['cyan', 'lime', 'amber', 'magenta', 'violet', 'mint', 'pink', 'azure'];
+
+// Parse the source_dataset string (e.g. "mitre-attack", "malpedia",
+// "mitre-attack+malpedia") into one colored pill per source. Hidden if empty.
+function renderSources(src) {
+  if (!src) return '<span class="muted mono" style="font-size:11px">—</span>';
+  const SRC_LABEL = { 'mitre-attack': 'MITRE ATT&CK', 'malpedia': 'Malpedia' };
+  const SRC_COLOR = { 'mitre-attack': 'cyan',         'malpedia': 'amber' };
+  return src.split('+').map(s => {
+    const k = s.trim().toLowerCase();
+    const label = SRC_LABEL[k] || s;
+    const color = SRC_COLOR[k] || 'violet';
+    return `<span class="pill-bright ${color}" style="margin:0 3px 3px 0;display:inline-block">${H.escapeHtml(label)}</span>`;
+  }).join('');
+}
+
+function renderAliases(list, max = 5) {
+  if (!list || !list.length) return '<span class="muted mono" style="font-size:11px">—</span>';
+  const shown = list.slice(0, max);
+  const html = shown.map((a, i) =>
+    `<span class="pill-bright ${ALIAS_COLORS[i % ALIAS_COLORS.length]}" style="margin-right:4px">${H.escapeHtml(a)}</span>`
+  ).join('');
+  return html + (list.length > max
+    ? `<span style="color:var(--acc-amber);font-family:var(--ff-mono);font-size:11px;margin-left:6px">+${list.length - max}</span>`
+    : '');
+}
+
+// --- Pagination state ------------------------------------------------------
+const PAGE_SIZE = 50;
+let curPage = 1;          // 1-indexed for human display
+let curTotal = 0;
+
+async function loadActors() {
+  const offset = (curPage - 1) * PAGE_SIZE;
+  const params = { limit: PAGE_SIZE, offset };
+  const q = H.$("#f-q").value.trim(); if (q) params.q = q;
+  const m = H.$("#f-mot").value; if (m) params.motivation = m;
+  const data = await H.get("/api/actors", params);
+  curTotal = data.total || 0;
+
+  const tb = H.$("#actors-tbl tbody");
+  tb.innerHTML = "";
+  if (!data.items.length) {
+    tb.innerHTML = `<tr class="empty"><td colspan="7">${curTotal === 0 ? 'Encyclopedia is empty. Click <strong style="color:var(--acc-cyan)">Import MITRE ATT&CK</strong> above to populate.' : 'No actors match.'}</td></tr>`;
+    renderPager();
+    return;
+  }
+  data.items.forEach(a => {
+    const tr = H.el("tr", { style: "cursor:pointer" });
+    const origin = a.origin_country || a.suspected_origin || '';
+    tr.innerHTML = `
+      <td><strong><a href="/actors/${encodeURIComponent(a.id)}" style="color:var(--acc-cyan)">${H.escapeHtml(a.name)}</a></strong></td>
+      <td>${renderAliases(a.aliases, 4)}</td>
+      <td>${origin ? `<span class="pill-bright violet">${H.escapeHtml(origin)}</span>` : '<span class="muted mono" style="font-size:11px">—</span>'}</td>
+      <td><span class="pill-bright lime">${(a.software || []).length}</span></td>
+      <td><span class="pill-bright amber">${(a.ttps || []).length}</span></td>
+      <td>${renderSources(a.source_dataset)}</td>
+      <td style="color:var(--acc-violet);font-family:var(--ff-mono);font-size:11px">${H.relTime(a.updated_at)}</td>
+    `;
+    tr.addEventListener("click", (ev) => {
+      if (ev.target.tagName.toLowerCase() === "a") return;
+      location.href = `/actors/${encodeURIComponent(a.id)}`;
+    });
+    tb.appendChild(tr);
+  });
+  renderPager();
+}
+
+function renderPager() {
+  const totalPages = Math.max(1, Math.ceil(curTotal / PAGE_SIZE));
+  if (curPage > totalPages) curPage = totalPages;
+  const startIdx = curTotal === 0 ? 0 : (curPage - 1) * PAGE_SIZE + 1;
+  const endIdx   = Math.min(curPage * PAGE_SIZE, curTotal);
+
+  H.$("#pg-summary").textContent = curTotal === 0
+    ? "No actors"
+    : `${startIdx.toLocaleString()}–${endIdx.toLocaleString()} of ${curTotal.toLocaleString()} · page ${curPage} / ${totalPages}`;
+
+  // Build a windowed page-number list: always show first, last, current ±2,
+  // gaps where appropriate.
+  const pages = new Set([1, totalPages, curPage, curPage - 1, curPage + 1, curPage - 2, curPage + 2]);
+  const sorted = [...pages].filter(p => p >= 1 && p <= totalPages).sort((a, b) => a - b);
+
+  const numbersHost = H.$("#pg-numbers");
+  numbersHost.innerHTML = "";
+  let prev = 0;
+  sorted.forEach(p => {
+    if (p - prev > 1) {
+      const dots = H.el("span", { style: "color:var(--fg-2);font-family:var(--ff-mono);font-size:11px;padding:0 4px" });
+      dots.textContent = "…";
+      numbersHost.appendChild(dots);
+    }
+    const btn = H.el("button", {
+      class: p === curPage ? "btn tiny primary" : "btn tiny ghost",
+      style: "min-width:32px"
+    });
+    btn.textContent = String(p);
+    btn.addEventListener("click", () => goToPage(p));
+    numbersHost.appendChild(btn);
+    prev = p;
+  });
+
+  H.$("#pg-first").disabled = curPage === 1;
+  H.$("#pg-prev").disabled  = curPage === 1;
+  H.$("#pg-next").disabled  = curPage === totalPages;
+  H.$("#pg-last").disabled  = curPage === totalPages;
+}
+
+function goToPage(p) {
+  curPage = p;
+  loadActors();
+  const tbl = H.$("#actors-tbl");
+  if (tbl && tbl.scrollIntoView) tbl.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+async function runImport(buttonId, endpoint, label) {
+  const btn = H.$(buttonId);
+  btn.disabled = true;
+  const orig = btn.textContent;
+  btn.textContent = label + "…";
+  try {
+    const r = await H.post(endpoint, {});
+    if (r.ok === false) {
+      H.toast(r.error || "Import failed.", "err");
+    } else if (r.actors_inserted !== undefined && r.families_imported !== undefined) {
+      H.toast(`Malpedia: ${r.actors_enriched} enriched + ${r.actors_inserted} new actors · ${r.families_imported} families · ${r.actor_family_links} links · ${r.extra_refs_attached} extra refs.`, "ok");
+    } else if (r.inserted !== undefined && r.updated !== undefined) {
+      H.toast(`MITRE: ${r.inserted} new + ${r.updated} updated.`, "ok");
+    } else if (r.files_discovered !== undefined) {
+      // Maltrail shape: files_discovered / files_matched / files_auto_created /
+      // files_unmatched / indicators_total / discovery_source etc.
+      if (r.files_discovered === 0) {
+        H.toast("Maltrail: could not discover any APT files. Likely a GitHub rate limit; try again in 30 min.", "err");
+      } else {
+        const created = r.files_auto_created ?? 0;
+        H.toast(
+          `Maltrail: ${(r.indicators_total ?? 0).toLocaleString()} IOCs imported · ${r.files_matched ?? 0} matched + ${created} auto-created actor profile(s) · ${r.files_unmatched ?? 0} unmatched.`,
+          "ok"
+        );
+      }
+      renderMaltrailReport(r);
+    } else if (r.total_iocs !== undefined) {
+      H.toast(`OTX: ${r.total_iocs} IOCs across ${r.actors_processed} actors (${r.total_pulses} pulses).`, "ok");
+    } else {
+      H.toast("Done.", "ok");
+    }
+    loadStatus(); loadActors();
+  } catch (e) {
+    H.toast(e.message, "err");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = orig;
+  }
+}
+
+// Render a persistent details panel for Maltrail results — toasts disappear
+// but users want to see WHICH actors got data and which trail files weren't matched.
+function renderMaltrailReport(r) {
+  const btn = H.$("#btn-import-maltrail-all") || H.$("#btn-import-maltrail-refresh");
+  let panel = H.$("#maltrail-report");
+  if (!panel) {
+    panel = document.createElement("div");
+    panel.id = "maltrail-report";
+    panel.style.cssText = "margin-top:14px;padding:12px 14px;background:var(--bg-1);border-left:3px solid var(--acc-cyan);font-family:var(--ff-mono);font-size:11px;line-height:1.6";
+    (btn ? btn.parentElement.parentElement : document.body).appendChild(panel);
+  }
+
+  // Discovery diagnostic — explains where the file list came from.
+  // This is the field that was missing before — when discovery silently
+  // failed, the user just saw "0 files" with no explanation.
+  const SOURCE_LABELS = {
+    github_contents_api: "live GitHub contents API",
+    github_trees_api:    "GitHub git-trees API (fallback)",
+    cache:               "local cache (fresh, <7 days old)",
+    stale_cache:         "local cache (stale — live discovery failed)",
+    seed_list:           "hardcoded seed list (live discovery completely failed — check internet / GitHub rate limit)",
+  };
+  const srcLabel = SOURCE_LABELS[r.discovery_source] || r.discovery_source || "unknown";
+  const srcWarn = r.discovery_source === "seed_list" || r.discovery_source === "stale_cache";
+  const srcColor = srcWarn ? "var(--acc-amber)" : "var(--acc-lime)";
+
+  if (r.files_discovered === 0) {
+    panel.style.borderLeftColor = "var(--red-hot)";
+    panel.innerHTML = `
+      <strong style="color:var(--red-hot)">✗ Maltrail discovery failed.</strong>
+      No APT trail files could be discovered. This usually means GitHub's
+      contents API rate-limited the request (60 req/hour unauthenticated).
+      Wait ~30 minutes and try again, or check that the server can reach
+      <code style="color:var(--acc-cyan)">api.github.com</code>.
+    `;
+    return;
+  }
+
+  const matched = (r.match_examples || []).slice(0, 10).map(e =>
+    `<span class="pill-bright cyan" style="font-size:9px;margin:0 4px 4px 0;display:inline-block">${H.escapeHtml(e.file || "?")} → ${H.escapeHtml(e.actor_id || "?")}</span>`
+  ).join("");
+  const autoCreated = (r.auto_created_examples || []).slice(0, 10).map(e =>
+    `<span class="pill-bright amber" style="font-size:9px;margin:0 4px 4px 0;display:inline-block" title="Skeleton actor created from this trail file">★ ${H.escapeHtml(e.file || "?")} → ${H.escapeHtml(e.actor_id || "?")}</span>`
+  ).join("");
+  const unmatched = (r.unmatched_examples || []).slice(0, 10).map(e =>
+    `<div style="margin-bottom:3px;color:var(--fg-2)">• <code style="color:var(--acc-amber)">${H.escapeHtml(e.file || "?")}</code> ${e.aliases_in_file && e.aliases_in_file.length ? `(aliases: ${e.aliases_in_file.slice(0,4).map(a => H.escapeHtml(a)).join(", ")})` : "(no aliases parsed)"}</div>`
+  ).join("");
+
+  panel.innerHTML = `
+    <div class="row" style="align-items:center;gap:8px;margin-bottom:6px">
+      <strong style="color:var(--fg-0);font-size:12px">Maltrail import summary</strong>
+      <div class="grow"></div>
+      <button class="btn tiny ghost" onclick="H.$('#maltrail-report').remove()" style="font-size:10px">✕</button>
+    </div>
+
+    <div style="color:var(--fg-2);font-size:10px;margin-bottom:8px">
+      Discovery: <span style="color:${srcColor}">${H.escapeHtml(srcLabel)}</span> · ${r.files_discovered} files found
+    </div>
+
+    <div style="color:var(--fg-1);margin-bottom:10px">
+      <strong style="color:var(--acc-lime)">${r.files_matched ?? 0}</strong> matched to existing actors ·
+      <strong style="color:var(--acc-amber)">${r.files_auto_created ?? 0}</strong> auto-created as new actor profiles ·
+      <strong style="color:var(--acc-cyan)">${(r.indicators_total ?? 0).toLocaleString()}</strong> indicators imported${(r.indicators_new ?? 0) !== (r.indicators_total ?? 0) ? ` <span style="color:var(--fg-2)">(${(r.indicators_new ?? 0).toLocaleString()} new)</span>` : ""}
+      ${r.indicators_skipped ? ` · <span style="color:var(--fg-2)">${r.indicators_skipped} skipped (unsupported type)</span>` : ""}
+      ${(r.files_failed ?? 0) ? ` · <span style="color:var(--acc-amber)">${r.files_failed} file fetch errors</span>` : ""}
+    </div>
+
+    ${matched ? `<div style="margin-bottom:10px"><div style="color:var(--fg-2);font-size:10px;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:4px">Matched to existing actors:</div>${matched}</div>` : ""}
+
+    ${autoCreated ? `<div style="margin-bottom:10px"><div style="color:var(--fg-2);font-size:10px;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:4px">Auto-created skeleton actors <span style="color:var(--fg-2);text-transform:none">(re-run MITRE/Malpedia to enrich)</span>:</div>${autoCreated}</div>` : ""}
+
+    ${(r.files_unmatched ?? 0) > 0 ? `<details><summary style="cursor:pointer;color:var(--fg-2)">Unmatched trail files (${r.files_unmatched ?? 0})</summary><div style="margin-top:6px;padding-left:10px">${unmatched || '<em style="color:var(--fg-2)">(none — auto-create handled them)</em>'}</div></details>` : ""}
+  `;
+}
+
+H.$("#btn-import-mitre").addEventListener("click",     () => runImport("#btn-import-mitre",     "/api/actors/import/mitre",      "Downloading MITRE bundle"));
+H.$("#btn-import-malpedia").addEventListener("click",  () => runImport("#btn-import-malpedia",  "/api/actors/import/malpedia",   "Downloading Malpedia data"));
+
+// ----- Maltrail: stream all files via SSE so user sees per-file progress -----
+H.$("#btn-import-maltrail-all").addEventListener("click",
+  () => streamMaltrailImport("#btn-import-maltrail-all", false));
+H.$("#btn-import-maltrail-refresh").addEventListener("click", (e) => {
+  e.preventDefault();
+  streamMaltrailImport("#btn-import-maltrail-refresh", true);
+});
+
+async function streamMaltrailImport(btnSel, forceRefresh) {
+  const btn = H.$(btnSel);
+  const origText = btn.textContent;
+  if (btn.tagName !== "A") btn.disabled = true;
+
+  // Progress strip lives in the import section, below the button row
+  let progress = H.$("#maltrail-progress");
+  if (!progress) {
+    progress = document.createElement("div");
+    progress.id = "maltrail-progress";
+    progress.style.cssText = "margin-top:12px;padding:10px 14px;background:var(--bg-1);border-left:3px solid var(--acc-cyan);font-family:var(--ff-mono);font-size:11px;line-height:1.6";
+    // Anchor at the section wrapper so position is stable
+    const anchor = H.$("#btn-import-maltrail-all").parentElement.parentElement;
+    anchor.appendChild(progress);
+  }
+  progress.style.borderLeftColor = "var(--acc-cyan)";
+  progress.innerHTML = `<span style="color:var(--acc-cyan)">⟳</span> Starting Maltrail import${forceRefresh ? " (force-refresh, ignoring 7-day cache)" : ""}…`;
+  if (btn.tagName !== "A") btn.textContent = "Streaming…";
+
+  const url = `/api/actors/import/maltrail/stream?force_refresh=${forceRefresh ? "true" : "false"}`;
+  const es = new EventSource(url);
+  let totalNew = 0;
+  let totalFiles = 0;
+  let processed = 0;
+  let aggregate = null;
+  let lastUpdate = Date.now();
+
+  es.onmessage = (ev) => {
+    let evt;
+    try { evt = JSON.parse(ev.data); } catch (e) { return; }
+    lastUpdate = Date.now();
+
+    if (evt.kind === "start") {
+      totalFiles = evt.total_files;
+      progress.innerHTML = `<span style="color:var(--acc-cyan)">▶</span> Walking <strong>${totalFiles}</strong> APT files from Maltrail (discovery: ${H.escapeHtml(evt.discovery_source)})…`;
+    } else if (evt.kind === "file") {
+      processed = evt.index;
+      totalNew += evt.indicators_new || 0;
+      const statusColor = {
+        matched: "var(--acc-lime)",
+        auto_created: "var(--acc-amber)",
+        unmatched: "var(--fg-2)",
+        failed: "var(--red-hot)",
+      }[evt.status] || "var(--fg-2)";
+      const statusIcon = {
+        matched: "✓", auto_created: "★", unmatched: "·", failed: "✗",
+      }[evt.status] || "·";
+      progress.innerHTML = `
+        <span style="color:var(--acc-cyan)">⟳</span> [${evt.index}/${evt.total}]
+        <span style="color:${statusColor}">${statusIcon} ${H.escapeHtml(evt.status)}</span>
+        <code style="color:var(--fg-0)">${H.escapeHtml(evt.filename)}</code>
+        ${evt.actor_id ? ` → <strong style="color:var(--acc-cyan)">${H.escapeHtml(evt.actor_id)}</strong>` : ""}
+        ${evt.indicators ? ` · ${evt.indicators.toLocaleString()} IOCs (${(evt.indicators_new || 0).toLocaleString()} new)` : ""}
+        <br><span style="color:var(--fg-2)">Running total: ${totalNew.toLocaleString()} new IOCs imported</span>
+      `;
+    } else if (evt.kind === "error") {
+      es.close();
+      progress.innerHTML = `<span style="color:var(--red-hot)">✗ Failed:</span> ${H.escapeHtml(evt.error)}`;
+      progress.style.borderLeftColor = "var(--red-hot)";
+      H.toast(evt.error, "err");
+      if (btn.tagName !== "A") { btn.disabled = false; btn.textContent = origText; }
+    } else if (evt.kind === "done") {
+      es.close();
+      aggregate = evt;
+      progress.style.borderLeftColor = "var(--acc-lime)";
+      progress.innerHTML = `<span style="color:var(--acc-lime)">✓ Done.</span> Processed <strong>${evt.files_discovered}</strong> files: <span style="color:var(--acc-lime)">${evt.files_matched} matched</span>, <span style="color:var(--acc-amber)">${evt.files_auto_created} auto-created</span>, <span style="color:var(--fg-2)">${evt.files_unmatched} unmatched</span>${evt.files_failed ? `, <span style="color:var(--red-hot)">${evt.files_failed} failed</span>` : ""} · <strong style="color:var(--acc-cyan)">${(evt.indicators_total || 0).toLocaleString()} indicators</strong> (${(evt.indicators_new || 0).toLocaleString()} new)`;
+      // Show the full breakdown panel
+      renderMaltrailReport(evt);
+      H.toast(`Maltrail: ${(evt.indicators_total || 0).toLocaleString()} IOCs across ${evt.files_matched + evt.files_auto_created} files (${evt.files_unmatched} unmatched).`, "ok");
+      if (btn.tagName !== "A") { btn.disabled = false; btn.textContent = origText; }
+      loadStatus(); loadActors();
+    }
+  };
+
+  es.onerror = () => {
+    if (Date.now() - lastUpdate > 120000) {
+      es.close();
+      progress.innerHTML = `<span style="color:var(--red-hot)">✗ Connection lost.</span> The import may still be running — refresh the page to see results.`;
+      progress.style.borderLeftColor = "var(--red-hot)";
+      if (btn.tagName !== "A") { btn.disabled = false; btn.textContent = origText; }
+    }
+  };
+}
+
+// ----- OTX: ALL-actors mode iterates batches of 10 ------------------
+// Each SSE call orders by `otx_cnt ASC` (actors with fewest OTX IOCs first),
+// so each batch processes new actors. We loop until a batch completes with
+// 0 actors processed (meaning everyone has been done at least once).
+H.$("#btn-import-otx-all").addEventListener("click", () => streamOTXImportAll());
+H.$("#btn-import-otx").addEventListener("click", (e) => {
+  e.preventDefault();
+  streamOTXImportBatch(false);
+});
+
+async function streamOTXImportAll() {
+  // Drive successive batches until we stop making progress.
+  // We track which actor_ids we've already seen this run to detect when
+  // the SQL ordering starts returning the same set (= we're done).
+  const seenActorIds = new Set();
+  let batchNumber = 0;
+  let grandTotalIocs = 0;
+  let totalActorsProcessed = 0;
+  let lastBatchProcessed = -1;
+
+  while (true) {
+    batchNumber++;
+    const result = await streamOTXImportBatch(true, batchNumber, seenActorIds);
+    if (!result) break;
+    if (result.error) break;
+    grandTotalIocs += result.iocs;
+    totalActorsProcessed += result.actorsThisBatch;
+
+    // Termination: nothing new processed (every actor in the batch was already seen)
+    if (result.actorsThisBatch === 0 || result.actorsThisBatch === lastBatchProcessed) {
+      const progress = H.$("#otx-progress");
+      if (progress) {
+        progress.style.borderLeftColor = "var(--acc-lime)";
+        progress.innerHTML = `<span style="color:var(--acc-lime)">✓ All actors processed.</span> ${batchNumber - 1} batches · ${totalActorsProcessed} actors · <strong style="color:var(--acc-cyan)">${grandTotalIocs.toLocaleString()}</strong> IOCs imported in this run.`;
+      }
+      H.toast(`OTX ALL: ${totalActorsProcessed} actors processed · ${grandTotalIocs.toLocaleString()} IOCs.`, "ok");
+      loadStatus(); loadActors();
+      return;
+    }
+    lastBatchProcessed = result.actorsThisBatch;
+    // Brief pause between batches — courtesy to OTX
+    await new Promise(r => setTimeout(r, 1500));
+  }
+}
+
+// Run one OTX batch. Returns {iocs, actorsThisBatch, error} for the looped mode.
+async function streamOTXImportBatch(loopMode, batchNumber = 1, seenIds = null) {
+  const btn = H.$("#btn-import-otx-all") || H.$("#btn-import-otx");
+  const origText = btn ? btn.textContent : "";
+  if (btn && btn.tagName !== "A") btn.disabled = true;
+
+  let progress = H.$("#otx-progress");
+  if (!progress) {
+    progress = document.createElement("div");
+    progress.id = "otx-progress";
+    progress.style.cssText = "margin-top:12px;padding:10px 14px;background:var(--bg-1);border-left:3px solid var(--acc-magenta);font-family:var(--ff-mono);font-size:11px;line-height:1.6";
+    const anchor = H.$("#btn-import-otx-all").parentElement.parentElement;
+    anchor.appendChild(progress);
+  }
+  progress.style.borderLeftColor = "var(--acc-magenta)";
+  const batchLabel = loopMode ? `Batch ${batchNumber}: ` : "";
+  progress.innerHTML = `${batchLabel}<span style="color:var(--acc-magenta)">⟳</span> Starting OTX import (free tier rate-limit means ~5-15s per actor)…`;
+  if (btn && btn.tagName !== "A") btn.textContent = "Streaming…";
+
+  return new Promise((resolve) => {
+    const url = "/api/actors/import/otx-iocs/stream?max_actors=10";
+    const es = new EventSource(url);
+    let totalIocs = 0;
+    let actorsThisBatch = 0;
+    let lastUpdate = Date.now();
+
+    es.onmessage = (ev) => {
+      let evt;
+      try { evt = JSON.parse(ev.data); } catch (e) { return; }
+      lastUpdate = Date.now();
+
+      if (evt.kind === "start") {
+        progress.innerHTML = `${batchLabel}<span style="color:var(--acc-cyan)">▶</span> Importing for ${evt.total_actors} actors. ${H.escapeHtml(evt.note || "")}`;
+      } else if (evt.kind === "actor") {
+        totalIocs = evt.running_total_iocs ?? totalIocs;
+        // Track unique actor IDs across the run
+        if (seenIds && evt.actor_id) {
+          if (!seenIds.has(evt.actor_id)) {
+            seenIds.add(evt.actor_id);
+            actorsThisBatch++;
+          }
+        } else {
+          actorsThisBatch++;
+        }
+        const errSuffix = evt.error
+          ? ` <span style="color:var(--acc-amber)">✗ ${H.escapeHtml(evt.error)}</span>`
+          : ` · <span style="color:var(--acc-lime)">${evt.pulses ?? 0} pulses, ${evt.iocs ?? 0} IOCs</span>`;
+        progress.innerHTML = `${batchLabel}<span style="color:var(--acc-cyan)">⟳</span> [${evt.index}/${evt.total}] <strong style="color:var(--fg-0)">${H.escapeHtml(evt.actor_name || "?")}</strong>${errSuffix}<br><span style="color:var(--fg-2)">Batch total: ${totalIocs.toLocaleString()} IOCs · Unique actors processed this run: ${seenIds ? seenIds.size : actorsThisBatch}</span>`;
+      } else if (evt.kind === "error") {
+        es.close();
+        progress.innerHTML = `<span style="color:var(--red-hot)">✗ Failed:</span> ${H.escapeHtml(evt.error)}`;
+        progress.style.borderLeftColor = "var(--red-hot)";
+        H.toast(evt.error, "err");
+        if (btn && btn.tagName !== "A") { btn.disabled = false; btn.textContent = origText; }
+        resolve({iocs: 0, actorsThisBatch: 0, error: evt.error});
+      } else if (evt.kind === "done") {
+        es.close();
+        if (!loopMode) {
+          progress.style.borderLeftColor = "var(--acc-lime)";
+          const errCount = (evt.errors || []).length;
+          progress.innerHTML = `<span style="color:var(--acc-lime)">✓ Done.</span> ${evt.actors_processed} actors · ${(evt.total_iocs || 0).toLocaleString()} IOCs imported${errCount ? ` · <span style="color:var(--acc-amber)">${errCount} actor(s) failed</span>` : ""}.`;
+          H.toast(`OTX: ${(evt.total_iocs || 0).toLocaleString()} IOCs across ${evt.actors_processed} actors.`, "ok");
+          loadStatus(); loadActors();
+        }
+        if (btn && btn.tagName !== "A") { btn.disabled = false; btn.textContent = origText; }
+        resolve({iocs: evt.total_iocs || 0, actorsThisBatch});
+      }
+    };
+
+    es.onerror = () => {
+      if (Date.now() - lastUpdate > 120000) {
+        es.close();
+        progress.innerHTML = `<span style="color:var(--red-hot)">✗ Connection lost</span> in batch ${batchNumber}. The server may still be working; refresh in a minute.`;
+        progress.style.borderLeftColor = "var(--red-hot)";
+        if (btn && btn.tagName !== "A") { btn.disabled = false; btn.textContent = origText; }
+        resolve({iocs: totalIocs, actorsThisBatch, error: "connection lost"});
+      }
+    };
+  });
+}
+
+// Pager nav
+H.$("#pg-first").addEventListener("click", () => goToPage(1));
+H.$("#pg-prev").addEventListener("click",  () => goToPage(Math.max(1, curPage - 1)));
+H.$("#pg-next").addEventListener("click",  () => goToPage(curPage + 1));
+H.$("#pg-last").addEventListener("click",  () => goToPage(Math.ceil(curTotal / PAGE_SIZE)));
+
+// Search and filter changes always reset to page 1
+let qT;
+H.$("#f-q").addEventListener("input",  () => {
+  clearTimeout(qT);
+  qT = setTimeout(() => { curPage = 1; loadActors(); }, 200);
+});
+H.$("#f-mot").addEventListener("change", () => { curPage = 1; loadActors(); });
+
+loadStatus();
+loadActors();
+</script>
+{% endblock %}

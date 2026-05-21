@@ -1,0 +1,445 @@
+{% extends "base.html" %}
+{% block title %}Toolkit — Hokage Intel{% endblock %}
+{% block content %}
+
+<h1 class="h-section">Toolkit</h1>
+<p class="muted mono mb-5" style="font-size:11px;letter-spacing:0.1em;text-transform:uppercase">
+  Six analyst utilities · text manipulation · IOC extraction · MISP I/O · phishing kits · domain squatting · actor attribution
+</p>
+
+<div class="tabs">
+  <button class="tab active" data-tab="defang">Defang / Refang</button>
+  <button class="tab" data-tab="extract">IOC extract</button>
+  <button class="tab" data-tab="misp">MISP I/O</button>
+  <button class="tab" data-tab="phish">Phishing kits</button>
+  <button class="tab" data-tab="squat">Domain squatting</button>
+  <button class="tab" data-tab="actor">Actor linker</button>
+</div>
+
+<!-- ============== DEFANG / REFANG ============== -->
+<div class="tab-panel" data-tab="defang">
+  <div class="tool-intro">
+    <h2>Defang / Refang</h2>
+    <p>
+      Convert between <strong>live</strong> and <strong>defanged</strong> indicator forms. Defanging rewrites
+      <code>https://evil.com</code> into <code>hxxps://evil[.]com</code> so it can be safely shared in chats, tickets,
+      and reports without triggering link previews or accidental clicks. Refanging reverses the process so you can paste
+      a report back into a tool that needs the live URL.
+    </p>
+  </div>
+  <div class="panel">
+    <div class="panel-head">
+      <h3>Convert</h3>
+      <div class="grow"></div>
+      <select class="in" id="d-dir" style="width:140px">
+        <option value="defang">Defang →</option>
+        <option value="refang">Refang ←</option>
+      </select>
+      <button class="btn primary" id="d-run" style="margin-left:8px">Run</button>
+    </div>
+    <div class="panel-body">
+      <div class="field"><label class="lab">Input</label>
+        <textarea class="in" id="d-in" rows="8" placeholder="Paste IOCs or report text…"></textarea>
+      </div>
+      <div class="field"><label class="lab">Output</label>
+        <textarea class="in" id="d-out" rows="8" readonly style="color:var(--acc-lime);font-family:var(--ff-mono)"></textarea>
+      </div>
+      <div class="row gap-3">
+        <button class="btn ghost" id="d-copy">Copy output</button>
+        <button class="btn ghost" id="d-clear">Clear</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============== BULK EXTRACT ============== -->
+<div class="tab-panel hidden" data-tab="extract">
+  <div class="tool-intro">
+    <h2>IOC bulk extract</h2>
+    <p>
+      Paste any blob of text — a threat report, an incident email, a chat log — and pull out every recognisable indicator.
+      Detects <strong>IPs</strong>, <strong>domains</strong>, <strong>URLs</strong>, <strong>file hashes</strong>
+      (MD5 / SHA1 / SHA256), <strong>CVE IDs</strong>, <strong>email addresses</strong>, and <strong>ASNs</strong>.
+      Keeps surrounding context so you can verify each hit before adding it to your library.
+    </p>
+  </div>
+  <div class="panel">
+    <div class="panel-head">
+      <h3>Extract IOCs</h3>
+      <div class="grow"></div>
+      <button class="btn primary" id="e-run">Extract</button>
+    </div>
+    <div class="panel-body">
+      <div class="field"><label class="lab">Paste any text — emails, reports, articles</label>
+        <textarea class="in" id="e-in" rows="10" placeholder="Paste a threat report, email body, anything…"></textarea>
+      </div>
+    </div>
+  </div>
+  <div id="e-out" class="mt-4"></div>
+</div>
+
+<!-- ============== MISP I/O ============== -->
+<div class="tab-panel hidden" data-tab="misp">
+  <div class="tool-intro">
+    <h2>MISP interchange</h2>
+    <p>
+      Round-trip your IOC library with any MISP-compatible tool. <strong>Export</strong> drops every stored indicator into
+      a single MISP 2.4.x event JSON file you can import elsewhere. <strong>Import</strong> consumes a MISP event JSON,
+      maps each attribute to a known IOC type, and merges into your library.
+    </p>
+  </div>
+  <div class="panel">
+    <div class="panel-body">
+      <div class="row gap-5" style="align-items:flex-start;flex-wrap:wrap">
+        <div class="grow" style="min-width:280px">
+          <div class="result-header">
+            <span class="title">Export</span>
+            <span class="source">→ download JSON</span>
+          </div>
+          <div class="field"><label class="lab">Event title (optional)</label>
+            <input class="in" id="m-info" placeholder="Hokage Intel export — Q2 2026">
+          </div>
+          <button class="btn primary" id="m-export-all">Export all IOCs</button>
+        </div>
+        <div class="grow" style="min-width:280px">
+          <div class="result-header">
+            <span class="title">Import</span>
+            <span class="source">← upload JSON</span>
+          </div>
+          <div class="field"><label class="lab">MISP event file</label>
+            <input class="in" id="m-file" type="file" accept=".json,application/json">
+          </div>
+          <button class="btn primary" id="m-import">Import</button>
+          <div id="m-import-out" class="mt-3"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============== PHISHING KIT ============== -->
+<div class="tab-panel hidden" data-tab="phish">
+  <div class="tool-intro">
+    <h2>Phishing kit detector</h2>
+    <p>
+      Fetch a suspicious URL and fingerprint it against signatures of known phishing kits — by URL <strong>path</strong>
+      patterns, distinctive <strong>HTML</strong> markers, and <strong>favicon mmh3 hash</strong>. Tries
+      <code>https://</code> first, falls back to <code>http://</code>.
+    </p>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h3>Scan URL</h3></div>
+    <div class="panel-body">
+      <div class="row gap-3">
+        <input class="in" id="p-url" placeholder="https://suspicious-url.example/path or just the domain" style="flex:1">
+        <button class="btn primary" id="p-run">Scan</button>
+      </div>
+    </div>
+  </div>
+  <div id="p-out" class="mt-4"></div>
+</div>
+
+<!-- ============== SQUATTING ============== -->
+<div class="tab-panel hidden" data-tab="squat">
+  <div class="tool-intro">
+    <h2>Domain squatting scanner</h2>
+    <p>
+      Generate plausible <strong>typo-squat</strong>, <strong>homoglyph</strong>, and <strong>TLD-swap</strong> variations
+      of your domain, then check each variant for live DNS resolution and certificate transparency activity. Surfaces
+      anyone preparing infrastructure to impersonate you — usually weeks before a phishing wave hits.
+    </p>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h3>Scan</h3></div>
+    <div class="panel-body">
+      <div class="row gap-3">
+        <input class="in" id="s-domain" placeholder="apex domain — e.g. yourcompany.com" style="flex:1">
+        <input class="in" id="s-max" type="number" min="10" max="200" value="60" style="width:120px" title="Max candidates to test">
+        <button class="btn primary" id="s-run">Scan</button>
+      </div>
+      <div class="muted mono mt-3" style="font-size:10px;letter-spacing:0.1em;text-transform:uppercase">
+        Generation → live DNS resolution → CT log check · 15-30s for ~60 candidates
+      </div>
+    </div>
+  </div>
+  <div id="s-out" class="mt-4"></div>
+</div>
+
+<!-- ============== ACTOR LINKER ============== -->
+<div class="tab-panel hidden" data-tab="actor">
+  <div class="tool-intro">
+    <h2>Threat actor linker</h2>
+    <p>
+      Submit an indicator and get evidence-based <strong>attribution suggestions</strong> by cross-referencing the local
+      threat-actor database (MITRE ATT&amp;CK + Malpedia + OTX). Every suggestion has a <strong>confidence tier</strong>
+      (Strong / Moderate / Weak / Unconfirmed) and lists the specific signals it's based on. Never auto-tags — analyst review required.
+    </p>
+    <p style="margin-top:6px">
+      <strong>Tip</strong>: If the encyclopedia is empty, run the three import buttons under <code>Threat Actors</code>
+      first — especially "Pull IOCs from OTX", which is what populates the IOC↔actor mapping this tool reads.
+    </p>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h3>Suggest attribution</h3></div>
+    <div class="panel-body">
+      <div class="row gap-3">
+        <select class="in" id="a-type" style="width:140px">
+          <option value="ip">IP</option>
+          <option value="domain">Domain</option>
+          <option value="url">URL</option>
+          <option value="md5">MD5</option>
+          <option value="sha1">SHA1</option>
+          <option value="sha256">SHA256</option>
+        </select>
+        <input class="in" id="a-value" placeholder="Indicator value…" style="flex:1">
+        <button class="btn primary" id="a-run">Suggest</button>
+      </div>
+    </div>
+  </div>
+  <div id="a-out" class="mt-4"></div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+H.$$(".tabs .tab").forEach(t => {
+  t.addEventListener("click", () => {
+    H.$$(".tabs .tab").forEach(x => x.classList.toggle("active", x === t));
+    const which = t.dataset.tab;
+    H.$$(".tab-panel").forEach(p => p.classList.toggle("hidden", p.dataset.tab !== which));
+  });
+});
+
+/* ============== Defang / Refang ============== */
+H.$("#d-run").onclick = async () => {
+  const text = H.$("#d-in").value;
+  if (!text) return;
+  try {
+    const r = await H.post("/api/extras/defang", { text, direction: H.$("#d-dir").value });
+    H.$("#d-out").value = r.output;
+  } catch (e) { H.toast(e.message, "err"); }
+};
+H.$("#d-copy").onclick = () => {
+  const out = H.$("#d-out").value;
+  if (!out) return;
+  navigator.clipboard.writeText(out).then(() => H.toast("Copied.", "ok"));
+};
+H.$("#d-clear").onclick = () => { H.$("#d-in").value = ""; H.$("#d-out").value = ""; };
+
+/* ============== Bulk extract ============== */
+H.$("#e-run").onclick = async () => {
+  const text = H.$("#e-in").value;
+  if (!text.trim()) return;
+  H.$("#e-out").innerHTML = `<div class="placeholder-hint"><span class="icon">⏳</span>Extracting…</div>`;
+  try {
+    const r = await H.post("/api/extras/extract", { text });
+    if (!r.iocs.length) {
+      H.$("#e-out").innerHTML = `<div class="callout info">No IOCs found in the input.</div>`;
+      return;
+    }
+    // Group by type
+    const byType = {};
+    r.iocs.forEach(i => {
+      byType[i.type] = byType[i.type] || [];
+      byType[i.type].push(i);
+    });
+    const colorMap = { ip: 'cyan', domain: 'lime', url: 'amber', md5: 'magenta', sha1: 'magenta', sha256: 'magenta', cve: 'violet', email: 'mint', asn: 'violet' };
+    let html = `
+      <div class="result-header">
+        <span class="title">Extracted IOCs</span>
+        <span class="count">${r.iocs.length}</span>
+        <span class="source">${Object.keys(byType).length} type${Object.keys(byType).length === 1 ? '' : 's'}</span>
+      </div>
+    `;
+    Object.entries(byType).forEach(([type, list]) => {
+      const c = colorMap[type] || 'cyan';
+      html += `
+        <div class="record-group" style="border-left-color:var(--acc-${c==='cyan'?'cyan':c==='lime'?'lime':c==='amber'?'amber':c==='magenta'?'magenta':c==='violet'?'violet':'mint'})">
+          <div class="head">
+            <span class="rtype" style="color:var(--acc-${c==='cyan'?'cyan':c==='lime'?'lime':c==='amber'?'amber':c==='magenta'?'magenta':c==='violet'?'violet':'mint'})">${type}</span>
+            <span class="rcount">${list.length}</span>
+          </div>
+          <div class="vals">
+            ${list.map(i => `
+              <div style="padding:4px 0;border-bottom:1px solid var(--line-0)">
+                <a href="/enrich?type=${encodeURIComponent(i.type)}&value=${encodeURIComponent(i.value)}" style="color:var(--fg-0);font-weight:600">${H.escapeHtml(i.value)}</a>
+                ${i.context ? `<div style="font-size:11px;color:var(--fg-1);margin-top:2px;font-style:italic">"…${H.escapeHtml((i.context || '').slice(0, 200))}…"</div>` : ''}
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      `;
+    });
+    H.$("#e-out").innerHTML = html;
+  } catch (e) { H.toast(e.message, "err"); }
+};
+
+/* ============== MISP ============== */
+H.$("#m-export-all").onclick = async () => {
+  try {
+    const event = await H.post("/api/extras/misp/export", {
+      info: H.$("#m-info").value || null,
+    });
+    const blob = new Blob([JSON.stringify(event, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `hokage-misp-export-${new Date().toISOString().slice(0,10)}.json`;
+    a.click();
+    H.toast(`Exported ${event.Event.Attribute.length} attributes.`, "ok");
+  } catch (e) { H.toast(e.message, "err"); }
+};
+H.$("#m-import").onclick = async () => {
+  const f = H.$("#m-file").files[0];
+  if (!f) { H.toast("Choose a file first.", "err"); return; }
+  try {
+    const text = await f.text();
+    const json = JSON.parse(text);
+    const r = await H.post("/api/extras/misp/import", json);
+    H.$("#m-import-out").innerHTML = `
+      <div class="callout good">
+        Imported <strong>${r.created}</strong> new IOCs · skipped ${r.skipped} duplicates · ${r.total} total in event.
+      </div>`;
+    H.toast(`Imported ${r.created} IOCs.`, "ok");
+  } catch (e) { H.toast("Import failed: " + e.message, "err"); }
+};
+
+/* ============== Phishing kit ============== */
+H.$("#p-run").onclick = async () => {
+  const url = H.$("#p-url").value.trim();
+  if (!url) return;
+  H.$("#p-out").innerHTML = `<div class="placeholder-hint"><span class="icon">⏳</span>Scanning…</div>`;
+  try {
+    const r = await H.post("/api/extras/phishing/scan", { url });
+    if (!r.ok) {
+      H.$("#p-out").innerHTML = `<div class="callout danger">${H.escapeHtml(r.error || "Scan failed.")}</div>`;
+      return;
+    }
+    const matches = r.matches || [];
+    let html = `
+      <div class="stat-row">
+        <div class="stat ${matches.length ? 'danger' : 'hit'}"><span class="label">Kit matches</span><span class="value">${matches.length}</span></div>
+        <div class="stat"><span class="label">HTTP</span><span class="value">${r.status_code}</span></div>
+        <div class="stat warn-stat"><span class="label">Severity</span><span class="value" style="font-size:14px">${r.severity || '—'}</span></div>
+        <div class="stat muted-stat"><span class="label">Favicon mmh3</span><span class="value" style="font-size:14px">${r.favicon_mmh3 ?? '—'}</span></div>
+      </div>
+      <dl class="kv-bright">
+        <dt>final URL</dt><dd>${H.escapeHtml(r.final_url || r.url)}</dd>
+      </dl>
+    `;
+    if (matches.length) {
+      html += `
+        <div class="result-header">
+          <span class="title">Kit signatures matched</span>
+          <span class="count">${matches.length}</span>
+        </div>
+        <div class="find-list">
+          ${matches.map(m => `
+            <div class="find-row magenta">
+              <span class="pill-bright magenta" style="min-width:90px;text-align:center">${H.escapeHtml(m.type)}</span>
+              <strong style="color:var(--acc-amber)">${H.escapeHtml(m.kit || '—')}</strong>
+              <span style="color:var(--fg-1);font-size:11px">${H.escapeHtml(m.evidence)}</span>
+            </div>
+          `).join("")}
+        </div>
+      `;
+    } else {
+      html += `<div class="callout good"><strong>No kit signatures matched.</strong> The URL doesn't look like one of the known phishing kits in our signature database.</div>`;
+    }
+    H.$("#p-out").innerHTML = html;
+  } catch (e) { H.toast(e.message, "err"); }
+};
+
+/* ============== Squatting ============== */
+H.$("#s-run").onclick = async () => {
+  const domain = H.$("#s-domain").value.trim();
+  if (!domain) return;
+  const max = parseInt(H.$("#s-max").value || "60", 10);
+  H.$("#s-out").innerHTML = `<div class="placeholder-hint"><span class="icon">⏳</span>Scanning ${H.escapeHtml(domain)} · this may take 15-30s…</div>`;
+  try {
+    const r = await H.post("/api/extras/squatting/scan", { domain, max_candidates: max });
+    if (!r.ok) {
+      H.$("#s-out").innerHTML = `<div class="callout danger">${H.escapeHtml(r.error)}</div>`;
+      return;
+    }
+    let html = `
+      <div class="stat-row">
+        <div class="stat"><span class="label">Candidates</span><span class="value">${r.candidates_total}</span></div>
+        <div class="stat danger"><span class="label">Critical</span><span class="value">${r.counts.critical}</span></div>
+        <div class="stat warn-stat"><span class="label">High</span><span class="value">${r.counts.high}</span></div>
+        <div class="stat hit"><span class="label">Medium</span><span class="value">${r.counts.medium}</span></div>
+        <div class="stat muted-stat"><span class="label">Info</span><span class="value">${r.counts.info}</span></div>
+      </div>
+      <table class="tbl">
+        <thead><tr>
+          <th style="width:100px">Risk</th>
+          <th>Candidate</th>
+          <th style="width:100px">Resolved</th>
+          <th>IPs</th>
+          <th style="width:80px">Cert</th>
+        </tr></thead>
+        <tbody>
+          ${r.items.map(it => `
+            <tr>
+              <td>${H.sev(it.risk)}</td>
+              <td style="font-family:var(--ff-mono);color:var(--acc-cyan);font-weight:600">${H.escapeHtml(it.candidate)}</td>
+              <td>${it.resolved
+                  ? '<span class="pill-bright lime">yes</span>'
+                  : '<span class="pill-bright violet">no</span>'}</td>
+              <td style="font-family:var(--ff-mono);color:var(--acc-amber);font-size:11px">${H.escapeHtml((it.ips || []).join(", "))}</td>
+              <td>${it.cert_seen
+                  ? '<span class="pill-bright magenta">seen</span>'
+                  : '<span class="pill-bright violet">—</span>'}</td>
+            </tr>
+          `).join("")}
+        </tbody>
+      </table>
+    `;
+    H.$("#s-out").innerHTML = html;
+  } catch (e) { H.toast(e.message, "err"); }
+};
+
+/* ============== Actor linker ============== */
+H.$("#a-run").onclick = async () => {
+  const value = H.$("#a-value").value.trim();
+  if (!value) return;
+  H.$("#a-out").innerHTML = `<div class="placeholder-hint"><span class="icon">⏳</span>Querying actor database…</div>`;
+  try {
+    const r = await H.post("/api/extras/actor-linker", { type: H.$("#a-type").value, value });
+    let html = `<div class="callout info">${H.escapeHtml(r.policy)}</div>`;
+    if (!r.suggestions.length) {
+      html += `<div class="callout warn">No matches in the actor database. If you haven't yet, visit <strong>Threat Actors</strong> and run the three import buttons (especially "Pull IOCs from OTX") to populate the IOC↔actor mapping this tool reads.</div>`;
+    } else {
+      const tierColor = { Strong: 'red', Moderate: 'amber', Weak: 'violet', Unconfirmed: 'violet' };
+      html += `
+        <div class="result-header">
+          <span class="title">Attribution suggestions</span>
+          <span class="count">${r.suggestions.length}</span>
+        </div>
+        <table class="tbl">
+          <thead><tr>
+            <th style="width:130px">Confidence</th>
+            <th>Actor</th>
+            <th>Aliases</th>
+            <th style="width:100px">Signals</th>
+          </tr></thead>
+          <tbody>
+            ${r.suggestions.map(s => `
+              <tr>
+                <td><span class="pill-bright ${tierColor[s.confidence_tier] || 'violet'}">${s.confidence_tier}</span></td>
+                <td>
+                  <strong style="color:var(--acc-cyan);font-family:var(--ff-display)">${H.escapeHtml(s.actor_name)}</strong>
+                  ${s.target_sectors?.length ? `<div style="margin-top:4px;font-size:11px;color:var(--fg-1)">${H.escapeHtml((s.target_sectors || []).join(', '))}</div>` : ''}
+                </td>
+                <td style="font-family:var(--ff-mono);color:var(--acc-violet);font-size:11px">${H.escapeHtml((s.aliases || []).slice(0, 5).join(", "))}</td>
+                <td><span class="pill-bright amber">${s.evidence.length}</span></td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      `;
+    }
+    H.$("#a-out").innerHTML = html;
+  } catch (e) { H.toast(e.message, "err"); }
+};
+</script>
+{% endblock %}

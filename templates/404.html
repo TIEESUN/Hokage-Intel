@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}404 — Hokage Intel{% endblock %}
+{% block crumb %}NOT FOUND{% endblock %}
+{% block content %}
+
+<section class="hero" style="grid-template-columns: 1fr">
+  <div class="left">
+    <span class="stamp">404 · Resource not found</span>
+    <h1>Off the<br><span class="red">map</span>.</h1>
+    <p class="lede">
+      No such page at <code style="font-family:var(--ff-mono);background:var(--bg-2);padding:2px 6px">{{ path }}</code>.
+      Maybe the route moved, or never existed. Head back somewhere known:
+    </p>
+    <div class="row gap-3 mt-5">
+      <a href="/" class="btn primary">→ Dashboard</a>
+      <a href="/feeds" class="btn ghost">Feeds</a>
+      <a href="/iocs" class="btn ghost">IOC Library</a>
+      <a href="/enrich" class="btn ghost">Enrich</a>
+    </div>
+  </div>
+</section>
+
+{% endblock %}

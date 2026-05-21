@@ -1,0 +1,548 @@
+{% extends "base.html" %}
+{% block title %}Enrich — Hokage Intel{% endblock %}
+{% block content %}
+
+<h1 class="h-section">Enrichment</h1>
+<p class="muted mono mb-5" style="font-size:11px;letter-spacing:0.1em;text-transform:uppercase">Run an IOC against 15 free intelligence sources · cache-aware · runs only eligible backends</p>
+
+<div class="panel">
+  <div class="panel-body">
+    <div class="row gap-3">
+      <input class="in" id="ioc-input" placeholder="Paste an IOC: IP, domain, URL, hash, CVE..." style="flex:1">
+      <select class="in" id="ioc-type" style="width:160px">
+        <option value="">auto-detect</option>
+        <option value="ip">IP</option>
+        <option value="domain">Domain</option>
+        <option value="url">URL</option>
+        <option value="md5">MD5</option>
+        <option value="sha1">SHA1</option>
+        <option value="sha256">SHA256</option>
+        <option value="cve">CVE</option>
+      </select>
+      <button class="btn primary" id="btn-run">→ Enrich</button>
+    </div>
+    <div class="muted mono mt-3" style="font-size:10px;letter-spacing:0.1em;text-transform:uppercase" id="elig-line"></div>
+  </div>
+</div>
+
+<div id="results" class="result-grid"></div>
+
+<!-- Pivot Matrix panel — "what should I do next" -->
+<div id="pivot-panel" style="display:none" class="mt-5"></div>
+
+<!-- Pivots tab — "what fingerprints/related artifacts did we already find" -->
+<div id="pivots-tab-panel" style="display:none" class="mt-5"></div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+const params = new URLSearchParams(location.search);
+if (params.get("value")) H.$("#ioc-input").value = params.get("value");
+if (params.get("type"))  H.$("#ioc-type").value  = params.get("type");
+
+H.$("#btn-run").addEventListener("click", run);
+H.$("#ioc-input").addEventListener("keydown", (e) => { if (e.key === "Enter") run(); });
+
+async function run() {
+  const value = H.$("#ioc-input").value.trim();
+  if (!value) return;
+  const type = H.$("#ioc-type").value || null;
+  const grid = H.$("#results");
+  grid.innerHTML = '<div class="placeholder-hint"><span class="icon">⏳</span>Running enrichment across all eligible backends…</div>';
+  H.$("#elig-line").innerHTML = "";
+
+  try {
+    const data = await H.post("/api/enrich", { value, type });
+    const elig = data.results.length;
+    const inelig = (data.ineligible || []).length;
+    let line = `<strong style="color:var(--acc-lime);font-size:14px">${elig}</strong> <span style="color:var(--fg-1)">backend${elig===1?'':'s'} ran for type</span> <span class="pill-bright cyan">${H.escapeHtml(data.type)}</span> <span style="color:var(--fg-1)">·</span> <strong style="color:var(--fg-0);font-family:var(--ff-mono)">${H.escapeHtml(data.value)}</strong>`;
+    if (inelig > 0) {
+      const names = data.ineligible.map(b => b.label || b.name).join(", ");
+      line += `<br><span style="color:var(--acc-amber);font-size:11px;display:inline-block;margin-top:6px">${inelig} skipped (no support for type '${data.type}'): <span style="color:var(--acc-violet)">${H.escapeHtml(names)}</span></span>`;
+    }
+    H.$("#elig-line").innerHTML = line;
+    H.$("#elig-line").style = "font-size:13px;letter-spacing:0;text-transform:none;line-height:1.5;margin-top:12px";
+    grid.innerHTML = "";
+    if (!data.results.length) {
+      grid.innerHTML = `<div class="callout warn">No backends support type '${data.type}'.</div>`;
+      return;
+    }
+    data.results.forEach(r => grid.appendChild(renderResult(r)));
+
+    // After enrichment, generate per-IOC pivots from the actual results
+    renderPivotMatrix(data.type, data.value, data.results);
+    renderPivotsTab(data.type, data.value, data.results);
+  } catch (err) {
+    grid.innerHTML = `<div class="callout danger">${H.escapeHtml(err.message)}</div>`;
+  }
+}
+
+async function renderPivotMatrix(iocType, iocValue, results) {
+  const host = H.$("#pivot-panel");
+  host.style.display = "none";
+  if (!iocType) return;
+
+  let data;
+  try {
+    data = await H.post("/api/enrich/pivots", {
+      type: iocType,
+      value: iocValue,
+      results: results || [],
+    });
+  } catch (e) { return; }
+  if (!data.pivots || !data.pivots.length) return;
+
+  // Severity → styling
+  const sevColor = {
+    critical: 'red',
+    high:     'magenta',
+    medium:   'amber',
+    info:     'cyan',
+    good:     'lime',
+    note:     'violet',
+  };
+  const sevIcon = {
+    critical: '●',
+    high:     '▲',
+    medium:   '◆',
+    info:     '→',
+    good:     '✓',
+    note:     '•',
+  };
+  const sevLabel = {
+    critical: 'CRITICAL',
+    high:     'HIGH',
+    medium:   'MEDIUM',
+    info:     'INFO',
+    good:     'CLEAN',
+  };
+
+  const pivotRows = data.pivots.map((p, idx) => {
+    const color = sevColor[p.severity] || 'violet';
+    const icon  = sevIcon[p.severity]  || '•';
+    const sevTag = sevLabel[p.severity]
+      ? `<span class="pill-bright ${color}" style="font-size:9px;letter-spacing:0.14em;font-family:var(--ff-mono)">${sevLabel[p.severity]}</span>`
+      : '';
+
+    // Determine the action button
+    let actionBtn = '';
+    if (p.kind === 'artifact' && p.action_url) {
+      // In-platform pivot — opens a fresh enrichment of a new artifact
+      actionBtn = `<a href="${H.escapeHtml(p.action_url)}" class="btn tiny primary" style="white-space:nowrap">→ Pivot here</a>`;
+    } else if (p.kind === 'internal' && p.internal_target) {
+      actionBtn = `<a href="${H.escapeHtml(p.internal_target)}" class="btn tiny primary" style="white-space:nowrap">→ Open</a>`;
+    } else if (p.kind === 'external' && p.external_url) {
+      actionBtn = `<a href="${H.escapeHtml(p.external_url)}" target="_blank" rel="noopener" class="btn tiny ghost" style="white-space:nowrap">↗ Open</a>`;
+    } else if (p.kind === 'note' && p.external_url) {
+      actionBtn = `<a href="${H.escapeHtml(p.external_url)}" target="_blank" rel="noopener" class="btn tiny ghost" style="white-space:nowrap">↗ Open</a>`;
+    } else if (p.kind === 'note' && p.internal_target) {
+      actionBtn = `<a href="${H.escapeHtml(p.internal_target)}" class="btn tiny ghost" style="white-space:nowrap">→ Open</a>`;
+    }
+
+    return `
+      <div style="
+          border:1px solid var(--line-1);
+          border-left:3px solid var(--acc-${color === 'red' ? 'red' : color === 'magenta' ? 'magenta' : color === 'amber' ? 'amber' : color === 'lime' ? 'lime' : color === 'cyan' ? 'cyan' : 'violet'}, var(--red-hot));
+          background:var(--bg-1);
+          padding:14px 16px;
+          margin-bottom:10px;
+      ">
+        <div class="row" style="align-items:flex-start;gap:10px;margin-bottom:6px">
+          <span style="color:var(--${color === 'red' ? 'red-hot' : 'acc-' + color});font-size:16px;line-height:1.2;min-width:18px">${icon}</span>
+          <div style="flex:1">
+            <div class="row" style="align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px">
+              ${sevTag}
+              <span style="font-size:14px;font-weight:600;color:var(--fg-0);line-height:1.4">${H.escapeHtml(p.label)}</span>
+            </div>
+            <div style="font-size:12px;color:var(--fg-2);line-height:1.55">${H.escapeHtml(p.why)}</div>
+          </div>
+          ${actionBtn ? `<div style="margin-left:auto">${actionBtn}</div>` : ''}
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  host.innerHTML = `
+    <div class="panel" style="border-left:3px solid var(--acc-violet)">
+      <div class="panel-head">
+        <h3>Pivot Matrix</h3>
+        <div class="grow"></div>
+        <span class="muted mono" style="font-size:10px;letter-spacing:0.14em;text-transform:uppercase;color:var(--fg-2)">${data.pivots.length} suggestion${data.pivots.length === 1 ? '' : 's'} for this IOC</span>
+      </div>
+      <div class="panel-body">
+        <p class="muted mono mb-4" style="font-size:11px;line-height:1.6">
+          Personalized next steps for <strong style="color:var(--acc-violet);font-family:var(--ff-mono)">${H.escapeHtml(data.value)}</strong> based on what we found and what your platform already knows. Action buttons either run a fresh pivot or open the relevant page.
+        </p>
+        ${pivotRows}
+      </div>
+    </div>
+  `;
+  host.style.display = "block";
+}
+
+// ===========================================================
+// Pivots Tab — "what we already found" (fingerprints, related artifacts)
+// Modeled after Censys's IOC pivots view. Honest about what we can/can't
+// surface: certs, SANs, related domains/IPs, companion hashes, ASN.
+// No JARM/JA4 — we don't run an internet scanner.
+// ===========================================================
+async function renderPivotsTab(iocType, iocValue, results) {
+  const host = H.$("#pivots-tab-panel");
+  host.style.display = "none";
+  if (!iocType) return;
+
+  let data;
+  try {
+    data = await H.post("/api/enrich/pivots-tab", {
+      type: iocType,
+      value: iocValue,
+      results: results || [],
+    });
+  } catch (e) { return; }
+  const pivots = data.pivots || [];
+  if (!pivots.length) {
+    // Render an "empty but honest" panel so the user knows the tab exists
+    // and understands why it's empty (often: enricher not configured).
+    host.innerHTML = `
+      <div class="panel" style="border-left:3px solid var(--acc-cyan)">
+        <div class="panel-head">
+          <h3>Pivots tab</h3>
+          <div class="grow"></div>
+          <span class="muted mono" style="font-size:10px;letter-spacing:0.14em;text-transform:uppercase;color:var(--fg-2)">0 fingerprints</span>
+        </div>
+        <div class="panel-body">
+          <p class="muted mono" style="font-size:11px;line-height:1.6">
+            No fingerprints or related artifacts extracted yet. Pivots are pulled from <strong>crt.sh</strong> (certs + SANs), <strong>URLscan</strong> (related hosts/IPs), <strong>Malware Bazaar</strong> (companion hashes), and <strong>URLhaus</strong> (URL references). Configure their API keys on <a href="/settings" style="color:var(--acc-cyan)">/settings</a> where required to unlock more.
+          </p>
+        </div>
+      </div>
+    `;
+    host.style.display = "block";
+    return;
+  }
+
+  // Color hint per pivot color
+  const colorVar = (c) => {
+    const map = { cyan: 'acc-cyan', amber: 'acc-amber', lime: 'acc-lime',
+                  magenta: 'acc-magenta', violet: 'acc-violet', red: 'red-hot' };
+    return `var(--${map[c] || 'acc-violet'})`;
+  };
+
+  // Sort: certs first (most useful pivots), then related hosts, then hashes,
+  // then everything else. Within group, alphabetical fingerprint.
+  const groupOrder = { 'cert_subject_cn': 0, 'cert_san': 1, 'cert_issuer': 2, 'cert_serial': 3,
+                       'related_host': 4, 'related_ip': 5,
+                       'hash_sha256': 6, 'hash_md5': 7, 'hash_sha1': 8,
+                       'malware_family': 9, 'malware_tag': 10,
+                       'urlhaus_entry': 11, 'urlhaus_tag': 12,
+                       'asn': 13 };
+  const sorted = [...pivots].sort((a, b) => {
+    const ga = groupOrder[a.kind] ?? 99;
+    const gb = groupOrder[b.kind] ?? 99;
+    if (ga !== gb) return ga - gb;
+    return (a.fingerprint || '').localeCompare(b.fingerprint || '');
+  });
+
+  const rows = sorted.map(p => {
+    const action = p.pivot_url
+      ? `<a href="${H.escapeHtml(p.pivot_url)}" class="btn tiny primary" style="white-space:nowrap;font-size:10px">→ Pivot</a>`
+      : p.external_url
+        ? `<a href="${H.escapeHtml(p.external_url)}" target="_blank" rel="noopener" class="btn tiny ghost" style="white-space:nowrap;font-size:10px">↗ Open</a>`
+        : '';
+
+    // Truncate very long fingerprints (cert hashes, long URLs) but keep
+    // them fully readable on hover
+    const fpRaw = String(p.fingerprint || '');
+    const fpShown = fpRaw.length > 80 ? fpRaw.slice(0, 77) + '…' : fpRaw;
+
+    return `
+      <tr style="border-bottom:1px solid var(--line-1)">
+        <td style="padding:8px 12px;vertical-align:top;text-align:right;font-family:var(--ff-mono);font-size:11px;color:var(--fg-2);width:60px">
+          ${p.count != null ? p.count.toLocaleString() : '<span style="opacity:0.4">—</span>'}
+        </td>
+        <td style="padding:8px 12px;vertical-align:top;width:200px">
+          <div style="font:700 10px/1.3 var(--ff-mono);letter-spacing:0.08em;text-transform:uppercase;color:${colorVar(p.color)}">${H.escapeHtml(p.label)}</div>
+          <div style="font-size:10px;color:var(--fg-2);margin-top:2px">via ${H.escapeHtml(p.source)}</div>
+        </td>
+        <td style="padding:8px 12px;vertical-align:top;font-family:var(--ff-mono);font-size:12px;color:var(--fg-0);word-break:break-all"
+            title="${H.escapeHtml(fpRaw)}">
+          ${H.escapeHtml(fpShown)}
+        </td>
+        <td style="padding:8px 12px;vertical-align:top;text-align:right;white-space:nowrap">${action}</td>
+      </tr>
+    `;
+  }).join('');
+
+  // Group-counts summary chips
+  const groupChips = Object.entries(data.group_counts || {})
+    .sort((a, b) => b[1] - a[1])
+    .map(([k, n]) => `<span class="pill-bright cyan" style="font-size:10px;font-family:var(--ff-mono);margin:0 4px 4px 0;display:inline-block">${H.escapeHtml(k)} · ${n}</span>`)
+    .join('');
+
+  // Limitations callout — being honest with the user
+  const lims = (data.limitations || []).map(l =>
+    `<li style="font-size:11px;color:var(--fg-2);line-height:1.6;margin-bottom:4px">${H.escapeHtml(l)}</li>`
+  ).join('');
+
+  host.innerHTML = `
+    <div class="panel" style="border-left:3px solid var(--acc-cyan)">
+      <div class="panel-head">
+        <h3>Pivots tab</h3>
+        <div class="grow"></div>
+        <span class="muted mono" style="font-size:10px;letter-spacing:0.14em;text-transform:uppercase;color:var(--fg-2)">${pivots.length} fingerprint${pivots.length === 1 ? '' : 's'} extracted</span>
+      </div>
+      <div class="panel-body" style="padding:0">
+        <div style="padding:14px 16px;border-bottom:1px solid var(--line-1)">
+          <p class="muted mono" style="font-size:11px;line-height:1.6;margin-bottom:8px">
+            Fingerprints and related artifacts extracted from this enrichment. Each row is a pivotable artifact — click <strong>→ Pivot</strong> to launch a fresh investigation, or <strong>↗ Open</strong> to follow up externally.
+          </p>
+          <div style="margin-top:6px">${groupChips}</div>
+        </div>
+        <div style="overflow-x:auto">
+          <table style="width:100%;border-collapse:collapse">
+            <thead>
+              <tr style="background:var(--bg-1);border-bottom:1px solid var(--line-1)">
+                <th style="text-align:right;padding:10px 12px;font:700 10px/1 var(--ff-mono);letter-spacing:0.12em;text-transform:uppercase;color:var(--fg-2);width:60px">Count</th>
+                <th style="text-align:left;padding:10px 12px;font:700 10px/1 var(--ff-mono);letter-spacing:0.12em;text-transform:uppercase;color:var(--fg-2);width:200px">Type</th>
+                <th style="text-align:left;padding:10px 12px;font:700 10px/1 var(--ff-mono);letter-spacing:0.12em;text-transform:uppercase;color:var(--fg-2)">Fingerprint</th>
+                <th style="padding:10px 12px;width:90px"></th>
+              </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+        <details style="padding:10px 16px;border-top:1px solid var(--line-1);font-size:11px">
+          <summary style="cursor:pointer;color:var(--fg-2);font-family:var(--ff-mono);letter-spacing:0.08em">What's not here</summary>
+          <ul style="margin:8px 0 0 18px;padding:0">${lims}</ul>
+        </details>
+      </div>
+    </div>
+  `;
+  host.style.display = "block";
+}
+
+// ===========================================================
+// renderResult — formats one enrichment backend's result card.
+//
+// Each backend returns a normalized envelope:
+//   { tool, layer, status, severity, message, score, data, external_link }
+// On top of that, every backend has its own `data` schema. The default
+// renderer used to just dump raw JSON for `data` — but analysts want the
+// *interesting* fields surfaced and the rest tucked away. This per-backend
+// formatter pulls out the key signals (verdicts, counts, dates, ASN,
+// related artifacts) into proper rows; raw JSON moves into a collapsible
+// "Raw data" section at the bottom for completeness.
+// ===========================================================
+function renderResult(r) {
+  let statusPill = "";
+  const sev = r.severity || "info";
+  switch (r.status) {
+    case "ok":            statusPill = `<span class="pill ok">${H.escapeHtml(r.layer || 'ok')}</span>`; break;
+    case "not_found":     statusPill = `<span class="pill dim">no match</span>`; break;
+    case "needs_key":     statusPill = `<span class="pill warn">needs key</span>`; break;
+    case "rate_limited":  statusPill = `<span class="pill warn">rate-limited</span>`; break;
+    case "error":         statusPill = `<span class="pill err">error</span>`; break;
+    default:              statusPill = `<span class="pill dim">${H.escapeHtml(r.status || '?')}</span>`;
+  }
+
+  const card = H.el("div", { class: "result" });
+  const data = r.data || {};
+  const tool = r.tool || "";
+
+  // Build the per-backend details block. Each branch outputs ONE or MORE
+  // labeled rows of useful fields. Branches stay forgiving — if a field
+  // isn't present, just skip it.
+  const details = [];
+  const rowHTML = (label, value, color) =>
+    `<div class="kv-row" style="display:flex;gap:12px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,0.04);font-size:12px">
+       <div style="min-width:130px;color:var(--fg-2);font-family:var(--ff-mono);font-size:10px;letter-spacing:0.08em;text-transform:uppercase">${H.escapeHtml(label)}</div>
+       <div style="flex:1;color:${color || 'var(--fg-0)'};font-family:var(--ff-mono);word-break:break-all">${value}</div>
+     </div>`;
+  const pillRow = (label, items, color) => {
+    if (!items || !items.length) return "";
+    const html = items.map(t =>
+      `<span class="pill-bright ${color || 'cyan'}" style="font-size:9px;font-family:var(--ff-mono);margin:0 4px 4px 0;display:inline-block">${H.escapeHtml(String(t))}</span>`
+    ).join("");
+    return rowHTML(label, html);
+  };
+  const linkRow = (label, url, text) => {
+    if (!url) return "";
+    return rowHTML(label,
+      `<a href="${H.escapeHtml(url)}" target="_blank" rel="noopener" style="color:var(--acc-cyan);text-decoration:none">${H.escapeHtml(text || url)} ↗</a>`);
+  };
+
+  // ---- VirusTotal -------------------------------------------------
+  if (tool === "VirusTotal" && r.status === "ok") {
+    const ratio = `${data.malicious ?? 0} / ${(data.malicious ?? 0) + (data.suspicious ?? 0) + (data.harmless ?? 0) + (data.undetected ?? 0)} engines`;
+    const verdictColor = (data.malicious ?? 0) > 5 ? "var(--red-hot)" : (data.malicious ?? 0) > 0 ? "var(--acc-amber)" : "var(--acc-lime)";
+    details.push(rowHTML("Verdict", `<strong style="color:${verdictColor};font-size:14px">${data.malicious ?? 0} malicious</strong> · ${data.suspicious ?? 0} suspicious · ${data.harmless ?? 0} harmless · ${data.undetected ?? 0} undetected`));
+    details.push(rowHTML("Detection ratio", ratio));
+    if (data.reputation != null) details.push(rowHTML("Reputation", String(data.reputation)));
+    if (data.asn) details.push(rowHTML("ASN", `AS${data.asn}${data.as_owner ? ' · ' + H.escapeHtml(data.as_owner) : ''}`));
+    if (data.country) details.push(rowHTML("Country", data.country));
+    if (data.network) details.push(rowHTML("Network", data.network));
+    if (data.tags) details.push(pillRow("Tags", data.tags, "violet"));
+    if (data.categories && Object.keys(data.categories || {}).length) {
+      const cats = Object.entries(data.categories).map(([k, v]) => `${k}: ${v}`);
+      details.push(pillRow("Categories", cats, "magenta"));
+    }
+  }
+
+  // ---- AbuseIPDB --------------------------------------------------
+  if (tool === "AbuseIPDB" && r.status === "ok") {
+    const score = data.abuse_confidence_score ?? data.abuseConfidenceScore ?? 0;
+    const scoreColor = score > 50 ? "var(--red-hot)" : score > 25 ? "var(--acc-amber)" : "var(--acc-lime)";
+    details.push(rowHTML("Confidence", `<strong style="color:${scoreColor};font-size:14px">${score}/100</strong>`));
+    if (data.total_reports != null) details.push(rowHTML("Total reports", String(data.total_reports)));
+    if (data.distinct_users != null) details.push(rowHTML("Distinct reporters", String(data.distinct_users)));
+    if (data.country_code) details.push(rowHTML("Country", data.country_code));
+    if (data.isp) details.push(rowHTML("ISP", data.isp));
+    if (data.usage_type) details.push(rowHTML("Usage type", data.usage_type));
+    if (data.last_reported_at) details.push(rowHTML("Last reported", data.last_reported_at));
+  }
+
+  // ---- Shodan -----------------------------------------------------
+  if (tool === "Shodan" && r.status === "ok") {
+    if (data.country_name) details.push(rowHTML("Country", `${data.country_name} (${data.country_code || ''})`));
+    if (data.org) details.push(rowHTML("Organization", data.org));
+    if (data.isp) details.push(rowHTML("ISP", data.isp));
+    if (data.asn) details.push(rowHTML("ASN", String(data.asn)));
+    if (data.os) details.push(rowHTML("OS", data.os));
+    if (data.hostnames) details.push(pillRow("Hostnames", data.hostnames, "cyan"));
+    if (data.ports) details.push(pillRow("Open ports", data.ports, "amber"));
+    if (data.tags) details.push(pillRow("Tags", data.tags, "violet"));
+    if (data.vulns) details.push(pillRow("CVEs", data.vulns, "magenta"));
+  }
+
+  // ---- AlienVault OTX --------------------------------------------
+  if (tool === "AlienVault OTX" && r.status === "ok") {
+    if (data.pulse_count != null) details.push(rowHTML("Pulses", `<strong style="color:var(--acc-magenta);font-size:14px">${data.pulse_count}</strong>`));
+    if (data.reputation != null) details.push(rowHTML("Reputation", String(data.reputation)));
+    if (data.country_name) details.push(rowHTML("Country", data.country_name));
+    if (data.asn) details.push(rowHTML("ASN", data.asn));
+    if (data.adversary_list) details.push(pillRow("Adversaries", data.adversary_list, "magenta"));
+    if (data.malware_families) details.push(pillRow("Malware families", data.malware_families, "amber"));
+    if (data.attack_ids) details.push(pillRow("ATT&CK IDs", data.attack_ids, "lime"));
+    if (data.industries) details.push(pillRow("Industries", data.industries, "cyan"));
+    if (data.pulse_names) {
+      const names = data.pulse_names.slice(0, 5);
+      details.push(pillRow("Recent pulses", names, "violet"));
+    }
+  }
+
+  // ---- ThreatFox --------------------------------------------------
+  if (tool === "ThreatFox" && r.status === "ok") {
+    if (data.malware_printable || data.malware) details.push(rowHTML("Malware family", data.malware_printable || data.malware, "var(--acc-amber)"));
+    if (data.threat_type) details.push(rowHTML("Threat type", data.threat_type));
+    if (data.confidence_level != null) details.push(rowHTML("Confidence", `${data.confidence_level}/100`));
+    if (data.first_seen) details.push(rowHTML("First seen", data.first_seen));
+    if (data.last_seen) details.push(rowHTML("Last seen", data.last_seen));
+    if (data.reporter) details.push(rowHTML("Reporter", data.reporter));
+    if (data.tags) details.push(pillRow("Tags", data.tags, "violet"));
+    if (data.id) details.push(linkRow("ThreatFox", `https://threatfox.abuse.ch/ioc/${data.id}/`, `IOC #${data.id}`));
+  }
+
+  // ---- URLhaus ----------------------------------------------------
+  if (tool === "URLhaus" && r.status === "ok") {
+    if (data.threat) details.push(rowHTML("Threat", data.threat, "var(--red-hot)"));
+    if (data.url_status) details.push(rowHTML("URL status", data.url_status));
+    if (data.host) details.push(rowHTML("Host", data.host));
+    if (data.date_added) details.push(rowHTML("First seen", data.date_added));
+    if (data.last_online) details.push(rowHTML("Last online", data.last_online));
+    if (data.tags) details.push(pillRow("Tags", data.tags, "amber"));
+    if (data.urlhaus_reference) details.push(linkRow("URLhaus entry", data.urlhaus_reference));
+  }
+
+  // ---- Malware Bazaar --------------------------------------------
+  if (tool === "Malware Bazaar" && r.status === "ok") {
+    if (data.signature) details.push(rowHTML("Malware family", data.signature, "var(--acc-amber)"));
+    if (data.file_type) details.push(rowHTML("File type", data.file_type));
+    if (data.file_size != null) details.push(rowHTML("Size", `${data.file_size.toLocaleString()} bytes`));
+    if (data.first_seen) details.push(rowHTML("First seen", data.first_seen));
+    if (data.last_seen) details.push(rowHTML("Last seen", data.last_seen));
+    if (data.md5)    details.push(rowHTML("MD5",    data.md5));
+    if (data.sha1)   details.push(rowHTML("SHA1",   data.sha1));
+    if (data.sha256) details.push(rowHTML("SHA256", data.sha256));
+    if (data.tags) details.push(pillRow("Tags", data.tags, "magenta"));
+    if (data.reporter) details.push(rowHTML("Reporter", data.reporter));
+  }
+
+  // ---- crt.sh ----------------------------------------------------
+  if (tool === "crt.sh" && r.status === "ok") {
+    if (data.cert_count != null) details.push(rowHTML("Certificates", `<strong style="color:var(--acc-cyan);font-size:14px">${data.cert_count}</strong>`));
+    if (data.unique_issuers) details.push(pillRow("Issuers", data.unique_issuers, "lime"));
+    const sans = data.unique_sans || [];
+    if (sans.length) details.push(rowHTML("Unique SANs", `<strong>${sans.length}</strong> hostnames (see Pivots tab below for full list)`));
+  }
+
+  // ---- URLscan ---------------------------------------------------
+  if (tool === "URLscan" && r.status === "ok") {
+    if (data.total_scans != null) details.push(rowHTML("Total scans", String(data.total_scans)));
+    if (data.malicious_scans != null) {
+      const c = data.malicious_scans > 0 ? "var(--red-hot)" : "var(--fg-1)";
+      details.push(rowHTML("Malicious scans", `<strong style="color:${c}">${data.malicious_scans}</strong>`));
+    }
+    const results = data.results || [];
+    if (results.length) {
+      const recentLinks = results.slice(0, 3).map(s =>
+        s.result ? `<a href="${H.escapeHtml(s.result)}" target="_blank" rel="noopener" style="color:var(--acc-cyan);text-decoration:none">${H.escapeHtml(s.task_time || s.domain || s.url || 'scan')} ↗</a>` : ''
+      ).filter(Boolean).join("<br>");
+      if (recentLinks) details.push(rowHTML("Recent scans", recentLinks));
+    }
+  }
+
+  // ---- Feodo Tracker --------------------------------------------
+  if (tool === "Feodo Tracker" && r.status === "ok") {
+    if (data.malware) details.push(rowHTML("Malware family", data.malware, "var(--red-hot)"));
+    if (data.port) details.push(rowHTML("C2 port", String(data.port)));
+    if (data.country) details.push(rowHTML("Country", data.country));
+    if (data.as_number) details.push(rowHTML("ASN", `AS${data.as_number}${data.as_name ? ' · ' + data.as_name : ''}`));
+    if (data.first_seen) details.push(rowHTML("First seen", data.first_seen));
+    if (data.last_online) details.push(rowHTML("Last online", data.last_online));
+  }
+
+  // ---- Generic fallback for backends we haven't custom-formatted -
+  // Show top-level scalar fields as kv rows so the user sees SOMETHING
+  // structured, not just raw JSON. Arrays/objects fall back to the
+  // collapsible raw section.
+  if (details.length === 0 && r.status === "ok" && data && typeof data === "object") {
+    for (const [k, v] of Object.entries(data)) {
+      if (v == null || v === "") continue;
+      if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") {
+        details.push(rowHTML(k, H.escapeHtml(String(v))));
+        if (details.length >= 8) break;
+      }
+    }
+  }
+
+  // ---- Assemble the card -----------------------------------------
+  const detailsBlock = details.length
+    ? `<div class="kv-block" style="margin-top:8px;background:rgba(255,255,255,0.02);padding:6px 12px;border-radius:2px">${details.join("")}</div>`
+    : "";
+
+  // Raw JSON is always present (collapsed) so power users can see everything
+  const hasData = r.data && typeof r.data === "object" && Object.keys(r.data).length > 0;
+  const rawBlock = hasData
+    ? `<details style="margin-top:8px;font-size:11px">
+         <summary style="cursor:pointer;color:var(--fg-2);font-family:var(--ff-mono);letter-spacing:0.08em;font-size:10px">Raw data</summary>
+         <pre style="margin-top:6px;font-size:10px;max-height:320px;overflow:auto">${H.escapeHtml(JSON.stringify(r.data, null, 2))}</pre>
+       </details>`
+    : "";
+
+  card.innerHTML = `
+    <div class="head">
+      <h4>${H.escapeHtml(r.tool || "Unknown")}</h4>
+      <div class="row gap-2">${statusPill} ${r.status === "ok" ? H.sev(sev) : ""}</div>
+    </div>
+    ${r.message ? `<div class="muted mono mb-3" style="font-size:11px">${H.escapeHtml(r.message)}</div>` : ""}
+    ${r.score != null ? `<div class="sub mb-3">Score: <strong style="color:var(--red)">${r.score}</strong>/100</div>` : ""}
+    ${detailsBlock}
+    ${rawBlock}
+    ${r.external_link ? `<div class="mt-3"><a class="btn tiny ghost" href="${H.escapeHtml(r.external_link)}" target="_blank" rel="noopener">View on ${H.escapeHtml(r.tool)} →</a></div>` : ""}
+  `;
+  return card;
+}
+
+if (params.get("value")) run();
+</script>
+{% endblock %}

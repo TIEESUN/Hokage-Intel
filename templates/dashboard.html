@@ -1,0 +1,591 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Hokage Intel{% endblock %}
+{% block content %}
+
+<!-- ============================================================
+     HERO
+     ============================================================ -->
+<section class="hero">
+  <div class="left">
+    <span class="stamp">Local instance · {{ version }}</span>
+    <h1>Threat intel,<br>built for the <span class="red">analysts</span><br>priced out.</h1>
+    <p class="lede">
+      No subscription. No mock data. No cloud. Every IOC enriched against
+      free intelligence sources you control with your own keys.
+    </p>
+    <div class="row gap-3 mt-5" style="flex-wrap:wrap">
+      <a href="/enrich" class="btn primary">→ Enrich an IOC</a>
+      <a href="/recon" class="btn ghost">Recon Hub</a>
+      <a href="/actors" class="btn ghost">Threat Actors</a>
+      <a href="/settings" class="btn ghost">Configure keys</a>
+    </div>
+  </div>
+  <div class="right">
+    <div class="panel">
+      <div class="panel-head"><h3>System</h3>
+        <div class="grow"></div>
+        <span class="pill-bright lime" id="sys-pulse">live</span>
+      </div>
+      <div class="panel-body">
+        <dl class="kv-bright">
+          <dt>active sources</dt><dd id="sys-sources">—</dd>
+          <dt>enrichment backends</dt><dd id="sys-backends">—</dd>
+          <dt>cache rows</dt><dd id="sys-cache">—</dd>
+          <dt>actors in db</dt><dd id="sys-actors">—</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     STAT TILES — bright, vivid, colour-coded by category
+     ============================================================ -->
+<div class="dash-tiles">
+  <div class="dash-tile cyan">
+    <div class="lab">Feeds · 24h</div>
+    <div class="val" id="t-feeds24">—</div>
+    <div class="sub" id="t-feeds-total">total: —</div>
+  </div>
+  <div class="dash-tile lime">
+    <div class="lab">IOCs total</div>
+    <div class="val" id="t-iocs">—</div>
+    <div class="sub" id="t-iocs-enriched">enriched: —</div>
+  </div>
+  <div class="dash-tile amber">
+    <div class="lab">Active sources</div>
+    <div class="val" id="t-sources">—</div>
+    <div class="sub" id="t-retired">retired: —</div>
+  </div>
+  <div class="dash-tile magenta">
+    <div class="lab">C2 entries</div>
+    <div class="val" id="t-c2">—</div>
+    <div class="sub">tracked across feeds</div>
+  </div>
+  <div class="dash-tile violet">
+    <div class="lab">Campaigns</div>
+    <div class="val" id="t-camp">—</div>
+    <div class="sub">tracked</div>
+  </div>
+  <div class="dash-tile red-tile">
+    <div class="lab">Victims · 90d</div>
+    <div class="val" id="t-victims">—</div>
+    <div class="sub" id="t-countries">— countries</div>
+  </div>
+</div>
+
+<!-- ============================================================
+     RANSOMWARE GEO MAP
+     ============================================================ -->
+<div class="panel mt-5">
+  <div class="panel-head">
+    <h3>Ransomware victim geography</h3>
+    <div class="grow"></div>
+    <select class="in" id="geo-days" style="width:140px">
+      <option value="30">Last 30 days</option>
+      <option value="90" selected>Last 90 days</option>
+      <option value="180">Last 180 days</option>
+      <option value="365">Last year</option>
+    </select>
+  </div>
+  <div class="panel-body">
+    <div id="geo-map-container" style="position:relative;width:100%;background:#000;border:1px solid var(--line-0);overflow:hidden;padding-bottom:14px">
+      <svg id="geo-map" viewBox="0 30 1000 470" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:auto;max-height:620px" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <!-- Elliptical shadow under the world for the floating-globe look -->
+          <radialGradient id="globe-shadow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%"  stop-color="#3a3a3a" stop-opacity="0.55"/>
+            <stop offset="55%" stop-color="#1a1a1a" stop-opacity="0.30"/>
+            <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <!-- Globe base shadow: a flat ellipse at the bottom of the map -->
+        <ellipse cx="500" cy="478" rx="380" ry="14" fill="url(#globe-shadow)"/>
+      </svg>
+      <div id="geo-tip" style="position:absolute;display:none;padding:8px 12px;background:rgba(0,0,0,0.94);border:1px solid #c4391f;font:600 11px/1.4 var(--ff-mono);color:#ff6e3a;pointer-events:none;z-index:10;border-radius:2px;box-shadow:0 0 20px rgba(255,80,40,0.35),0 4px 12px rgba(0,0,0,0.8)"></div>
+    </div>
+    <div class="row gap-3 mt-3" style="flex-wrap:wrap;align-items:center">
+      <span style="font:500 10px/1 var(--ff-mono);letter-spacing:0.1em;text-transform:uppercase;color:var(--fg-2)">Victims:</span>
+      <span class="row gap-1" style="align-items:center">
+        <span style="width:14px;height:14px;background:#2a2a2a;display:inline-block"></span>
+        <span style="font:500 11px/1 var(--ff-mono);color:var(--fg-2)">none</span>
+      </span>
+      <span class="row gap-1" style="align-items:center">
+        <span style="width:14px;height:14px;background:#5a1a14;display:inline-block"></span>
+        <span style="font:500 11px/1 var(--ff-mono);color:#a04030">1–9</span>
+      </span>
+      <span class="row gap-1" style="align-items:center">
+        <span style="width:14px;height:14px;background:#8b2419;display:inline-block"></span>
+        <span style="font:500 11px/1 var(--ff-mono);color:#c4391f">10–49</span>
+      </span>
+      <span class="row gap-1" style="align-items:center">
+        <span style="width:14px;height:14px;background:#c4391f;display:inline-block"></span>
+        <span style="font:500 11px/1 var(--ff-mono);color:#e8512a">50–99</span>
+      </span>
+      <span class="row gap-1" style="align-items:center">
+        <span style="width:14px;height:14px;background:#ff6e3a;display:inline-block"></span>
+        <span style="font:500 11px/1 var(--ff-mono);color:#ff6e3a">100+</span>
+      </span>
+      <div class="grow"></div>
+      <button class="btn tiny ghost" id="geo-refresh">↻ Refresh now</button>
+      <span style="font:500 10px/1 var(--ff-mono);letter-spacing:0.1em;text-transform:uppercase;color:var(--fg-2)" id="geo-summary">—</span>
+    </div>
+    <div id="ingest-stats" class="mt-3" style="display:none;padding:10px 12px;background:var(--bg-1);border-left:3px solid var(--acc-cyan);font:500 12px/1.5 var(--ff-mono)">
+      <!-- last-ingest stats injected here -->
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     LOWER ROW — ransomware groups + sectors + recent feeds
+     ============================================================ -->
+<div class="mosaic mt-5">
+  <div class="panel">
+    <div class="panel-head"><h3>Top ransomware groups</h3></div>
+    <div class="panel-body" id="ransom-groups">
+      <div class="muted mono">Loading…</div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h3>Sectors hit hardest</h3></div>
+    <div class="panel-body" id="ransom-sectors">
+      <div class="muted mono">Loading…</div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h3>IOC mix</h3></div>
+    <div class="panel-body" id="ioc-mix">
+      <div class="muted mono">Loading…</div>
+    </div>
+  </div>
+</div>
+
+<div class="panel mt-5">
+  <div class="panel-head">
+    <h3>Recent feed activity</h3>
+    <div class="grow"></div>
+    <a href="/feeds" class="btn tiny ghost">View all →</a>
+  </div>
+  <div class="panel-body flush">
+    <table class="tbl" id="feed-tbl">
+      <thead><tr>
+        <th style="width:70px">Sev</th>
+        <th style="width:200px">Source</th>
+        <th>Title</th>
+        <th style="width:70px">IOCs</th>
+        <th style="width:90px">Time</th>
+      </tr></thead>
+      <tbody><tr class="empty"><td colspan="5">Loading…</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<style>
+.dash-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--sp-3);
+  margin-top: var(--sp-5);
+}
+.dash-tile {
+  padding: var(--sp-4);
+  background: var(--bg-1);
+  border: 1px solid var(--line-1);
+  border-left: 3px solid;
+  position: relative;
+  transition: transform 0.15s ease;
+}
+.dash-tile:hover { transform: translateY(-2px); }
+.dash-tile .lab {
+  font: 700 10px/1 var(--ff-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--fg-2);
+  margin-bottom: 8px;
+}
+.dash-tile .val {
+  font: 700 28px/1 var(--ff-display);
+  letter-spacing: 0.02em;
+}
+.dash-tile .sub {
+  font: 500 10px/1.2 var(--ff-mono);
+  color: var(--fg-2);
+  margin-top: 6px;
+}
+.dash-tile.cyan    { border-left-color: var(--acc-cyan); }
+.dash-tile.cyan    .val { color: var(--acc-cyan); }
+.dash-tile.lime    { border-left-color: var(--acc-lime); }
+.dash-tile.lime    .val { color: var(--acc-lime); }
+.dash-tile.amber   { border-left-color: var(--acc-amber); }
+.dash-tile.amber   .val { color: var(--acc-amber); }
+.dash-tile.magenta { border-left-color: var(--acc-magenta); }
+.dash-tile.magenta .val { color: var(--acc-magenta); }
+.dash-tile.violet  { border-left-color: var(--acc-violet); }
+.dash-tile.violet  .val { color: var(--acc-violet); }
+.dash-tile.red-tile { border-left-color: var(--red-hot); }
+.dash-tile.red-tile .val { color: var(--red-hot); }
+
+#sys-pulse {
+  animation: sys-pulse 2s ease-in-out infinite;
+}
+@keyframes sys-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+</style>
+
+{% endblock %}
+{% block scripts %}
+<script>
+let CENTROIDS = {};
+
+async function loadCentroids() {
+  try {
+    CENTROIDS = await H.get("/api/geo/centroids");
+  } catch (e) { CENTROIDS = {}; }
+}
+
+// World paths cache — fetched once, then reused on every redraw.
+let WORLD_PATHS = null;
+async function loadWorldPaths() {
+  if (WORLD_PATHS !== null) return WORLD_PATHS;
+  try {
+    const r = await H.get("/api/geo/world-paths");
+    WORLD_PATHS = r.countries || [];
+  } catch (e) {
+    WORLD_PATHS = [];
+  }
+  return WORLD_PATHS;
+}
+
+function projectLatLng(lat, lng) {
+  // Simple equirectangular projection. viewBox 1000x500.
+  const x = ((lng + 180) / 360) * 1000;
+  const y = ((90 - lat) / 180) * 500;
+  return { x, y };
+}
+
+// Single-color heat ramp matching the reference: pure black background,
+// dark grey for unaffected countries, red gradient escalating with victim
+// count. No yellow/teal/peach — this is a focused single-channel viz.
+function fillForCount(n) {
+  if (n >= 100) return "#ff6e3a";  // hot orange-red
+  if (n >= 50)  return "#e8512a";  // bright red
+  if (n >= 10)  return "#c4391f";  // mid red
+  if (n >= 1)   return "#8b2419";  // dark red
+  return "#2a2a2a";                // dark grey (no victims) — reference uses ~this
+}
+
+// Render the world choropleth: every country gets a fill based on its
+// victim count. Dark borders separate adjacent countries the way the
+// reference image does — silhouettes alone would blend Brazil into
+// Argentina, Russia into Mongolia, etc.
+function renderWorldChoropleth(svg, victimsByCC) {
+  const paths = WORLD_PATHS || [];
+  let countriesHtml = '<g id="world-countries">';
+
+  if (paths.length === 0) {
+    // Fallback: render the continent rectangles if the path file failed
+    const continents = [
+      [72,-168,15,-52], [12,-82,-55,-34], [72,-10,35,40], [37,-18,-35,52],
+      [75,40,8,145],   [20,100,-10,145], [-10,112,-45,180],
+    ];
+    continents.forEach(([lat0, lng0, lat1, lng1]) => {
+      const p0 = projectLatLng(lat0, lng0), p1 = projectLatLng(lat1, lng1);
+      const x = Math.min(p0.x, p1.x), y = Math.min(p0.y, p1.y);
+      const w = Math.abs(p1.x - p0.x), h = Math.abs(p1.y - p0.y);
+      countriesHtml += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#2a2a2a" rx="4"/>`;
+    });
+  } else {
+    paths.forEach(c => {
+      const cc = (c.cc || "").toUpperCase();
+      const count = victimsByCC[cc] || 0;
+      const fill = fillForCount(count);
+      // 0.4px black stroke between countries — slightly darker than the
+      // empty fill so adjacent countries read as separate silhouettes
+      // (like the reference image's faint dividers).
+      countriesHtml += `<path d="${c.d}" fill="${fill}" stroke="#000" stroke-width="0.4" vector-effect="non-scaling-stroke" data-cc="${cc}" data-name="${H.escapeHtml(c.name)}" data-count="${count}" class="country-shape"/>`;
+    });
+  }
+  countriesHtml += '</g>';
+
+  // Preserve the existing <defs> block + globe shadow ellipse (defined in HTML)
+  const existingDefs = svg.querySelector("defs");
+  const existingShadow = svg.querySelector("ellipse");
+  let preamble = "";
+  if (existingDefs) preamble += existingDefs.outerHTML;
+  if (existingShadow) preamble += existingShadow.outerHTML;
+  svg.innerHTML = preamble + countriesHtml;
+}
+
+async function loadGeo() {
+  const days = parseInt(H.$("#geo-days").value, 10);
+  const data = await H.get("/api/ransomware/geo", { days });
+  const svg = H.$("#geo-map");
+
+  // Build a {CC: count} lookup for the choropleth fills
+  const victimsByCC = {};
+  data.items.forEach(d => { victimsByCC[d.country_code.toUpperCase()] = d.count; });
+
+  renderWorldChoropleth(svg, victimsByCC);
+
+  if (!data.items.length) {
+    H.$("#geo-summary").textContent = `No victims tracked in last ${days}d`;
+    return;
+  }
+
+  // No floating dot markers — the country fill IS the visualization,
+  // exactly like the reference. Hover on a country to see its count.
+
+  // Hover tooltip on country shapes
+  const tip = H.$("#geo-tip");
+  const container = H.$("#geo-map-container");
+
+  const showTip = (ev, name, count, cc) => {
+    const rect = container.getBoundingClientRect();
+    tip.style.display = "block";
+    const countColor = count >= 100 ? "#ff6e3a" : count >= 10 ? "#e8512a" : count >= 1 ? "#c4391f" : "rgba(255,255,255,0.5)";
+    tip.innerHTML = `
+      <strong style="color:#fff;font-size:13px">${H.escapeHtml(name)}</strong>
+      <div style="margin-top:4px;font-size:11px"><span style="color:${countColor};font-weight:700">${count.toLocaleString()}</span> <span style="color:rgba(255,255,255,0.55)">victim${count === 1 ? '' : 's'} · ${H.escapeHtml(cc || '—')}</span></div>
+    `;
+    tip.style.left = Math.min(ev.clientX - rect.left + 14, rect.width - 220) + "px";
+    tip.style.top  = Math.max(ev.clientY - rect.top - 60, 8) + "px";
+  };
+  const hideTip = () => { tip.style.display = "none"; };
+
+  // Hover works on every country, not just victim ones — useful for ID'ing
+  // a country since the map has no labels now.
+  svg.querySelectorAll(".country-shape").forEach(g => {
+    const count = parseInt(g.dataset.count, 10) || 0;
+    g.style.cursor = "pointer";
+    g.addEventListener("mousemove", (ev) => showTip(ev, g.dataset.name, count, g.dataset.cc));
+    g.addEventListener("mouseleave", hideTip);
+  });
+
+  H.$("#geo-summary").textContent = `${data.total} victims · ${data.countries} countries · last ${days}d`;
+  H.$("#t-victims").textContent = data.total.toLocaleString();
+  H.$("#t-countries").textContent = `${data.countries} countries`;
+}
+
+async function loadIngestStats() {
+  try {
+    const r = await H.get("/api/ransomware/last-ingest");
+    const box = H.$("#ingest-stats");
+    if (r.never_run) {
+      box.style.display = "block";
+      box.innerHTML = `<span style="color:var(--acc-amber)">No ingest run yet.</span> The first pull happens 5 seconds after server boot, then every 30 minutes.`;
+      return;
+    }
+    if (r.error) {
+      box.style.display = "block";
+      box.style.borderLeftColor = "var(--red-hot)";
+      box.innerHTML = `<span style="color:var(--red-hot)">Last ingest failed: ${H.escapeHtml(r.error)}</span> · <span style="color:var(--acc-violet)">${H.relTime(r.last_run_recorded)}</span>`;
+      return;
+    }
+    box.style.display = "block";
+    box.style.borderLeftColor = "var(--acc-cyan)";
+    const dropDetail = Object.entries(r.drop_reasons || {})
+      .map(([k, v]) => `${v} ${k.replace('_', ' ')}`).join(", ");
+    // Pull a short label from the source URL (data.ransomware.live or api.ransomware.live)
+    let sourceLabel = "";
+    if (r.source) {
+      try {
+        const host = new URL(r.source).hostname;
+        sourceLabel = host;
+      } catch (_) {
+        sourceLabel = r.source.slice(0, 40);
+      }
+    }
+    box.innerHTML = `
+      <span style="color:var(--acc-cyan)">Last ingest:</span>
+      <span style="color:var(--acc-lime)">${r.new || 0} new</span> /
+      <span style="color:var(--fg-1)">${r.fetched || 0} fetched</span>
+      ${r.dropped ? ` · <span style="color:var(--acc-amber)">${r.dropped} won't plot on map</span> <span style="color:var(--fg-2)">(${H.escapeHtml(dropDetail)})</span>` : ''}
+      · <span style="color:var(--acc-violet)">${H.relTime(r.last_run_recorded)}</span>
+      ${sourceLabel ? ` · <span style="color:var(--fg-2)">via ${H.escapeHtml(sourceLabel)}</span>` : ''}
+    `;
+  } catch (e) {}
+}
+
+H.$("#geo-refresh").addEventListener("click", async () => {
+  const btn = H.$("#geo-refresh");
+  btn.disabled = true;
+  const orig = btn.textContent;
+  btn.textContent = "Pulling…";
+  try {
+    const r = await H.post("/api/ransomware/refresh", {});
+    if (r.error) {
+      H.toast(`Refresh failed: ${r.error}`, "err");
+    } else {
+      H.toast(`Pulled ${r.fetched} victims · ${r.new} new · ${r.dropped} dropped.`, "ok");
+    }
+    loadIngestStats();
+    loadGeo();
+    loadGroups();
+    loadSectors();
+  } catch (e) {
+    H.toast(e.message, "err");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = orig;
+  }
+});
+
+async function loadStats() {
+  try {
+    const stats = await H.get("/api/stats");
+    H.$("#t-feeds24").textContent = stats.feeds_24h.toLocaleString();
+    H.$("#t-feeds-total").textContent = `total: ${stats.feeds_total.toLocaleString()}`;
+    H.$("#t-iocs").textContent = stats.iocs_total.toLocaleString();
+    H.$("#t-iocs-enriched").textContent = `enriched: ${stats.iocs_enriched.toLocaleString()}`;
+    H.$("#t-sources").textContent = stats.sources_active;
+    // C2 entries — pulled from c2/stats endpoint (lighter than counting full list)
+    try {
+      const c2s = await H.get("/api/c2/stats");
+      H.$("#t-c2").textContent = (c2s.total || 0).toLocaleString();
+    } catch (e) { H.$("#t-c2").textContent = "—"; }
+    H.$("#t-camp").textContent = stats.campaigns_total;
+
+    H.$("#sys-sources").textContent = stats.sources_active;
+
+    // IOC mix — vivid bar list
+    const types = stats.ioc_types || {};
+    const mix = H.$("#ioc-mix");
+    if (!Object.keys(types).length) {
+      mix.innerHTML = '<div class="callout info">No IOCs ingested yet.</div>';
+    } else {
+      const max = Math.max(...Object.values(types));
+      const palette = ['cyan', 'lime', 'amber', 'magenta', 'violet', 'mint', 'pink', 'azure'];
+      mix.innerHTML = Object.entries(types).map(([t, n], i) => {
+        const pct = Math.round((n / max) * 100);
+        const c = palette[i % palette.length];
+        return `
+          <div class="mb-3">
+            <div class="spread" style="margin-bottom:4px">
+              <span style="font:600 11px/1 var(--ff-mono);color:var(--acc-${c==='azure'?'azure':c==='cyan'?'cyan':c==='lime'?'lime':c==='amber'?'amber':c==='magenta'?'magenta':c==='violet'?'violet':c==='mint'?'mint':'pink'});letter-spacing:0.08em;text-transform:uppercase">${t}</span>
+              <span style="font:700 12px/1 var(--ff-display);color:var(--fg-0)">${n}</span>
+            </div>
+            <div style="height:4px;background:var(--bg-2);border-radius:1px;overflow:hidden">
+              <div style="height:100%;width:${pct}%;background:var(--acc-${c==='azure'?'azure':c==='cyan'?'cyan':c==='lime'?'lime':c==='amber'?'amber':c==='magenta'?'magenta':c==='violet'?'violet':c==='mint'?'mint':'pink'})"></div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+  } catch (e) { H.toast("Could not load stats: " + e.message, "err"); }
+
+  // Backends + cache
+  try {
+    const tools = await H.get("/api/enrich/tools");
+    H.$("#sys-backends").textContent = `${tools.items.length} loaded`;
+  } catch (e) {}
+
+  // Actor count
+  try {
+    const a = await H.get("/api/actors/stats");
+    H.$("#sys-actors").textContent = `${a.total || 0} catalogued`;
+  } catch (e) {}
+
+  // Source retired count
+  try {
+    const s = await H.get("/api/sources");
+    const retired = s.items.filter(x => x.retired).length;
+    H.$("#t-retired").textContent = `retired: ${retired}`;
+    H.$("#sys-cache").textContent = "see /feeds";
+  } catch (e) {}
+}
+
+async function loadFeeds() {
+  try {
+    const f = await H.get("/api/feeds", { limit: 10 });
+    const tb = H.$("#feed-tbl tbody");
+    tb.innerHTML = "";
+    if (!f.items.length) {
+      tb.innerHTML = '<tr class="empty"><td colspan="5">No feeds yet — ingest runs every 15 min in the background.</td></tr>';
+      return;
+    }
+    f.items.forEach(it => {
+      const tr = H.el("tr");
+      tr.innerHTML = `
+        <td>${H.sev(it.severity)}</td>
+        <td><span class="pill-bright cyan">${H.escapeHtml(it.source_name || "")}</span></td>
+        <td><a href="${H.escapeHtml(it.url || '#')}" target="_blank" rel="noopener" style="color:var(--fg-0)">${H.escapeHtml((it.title || "").slice(0, 110))}</a></td>
+        <td><span class="pill-bright amber">${it.ioc_count || 0}</span></td>
+        <td style="color:var(--acc-violet);font-family:var(--ff-mono);font-size:11px">${H.relTime(it.ingested_at)}</td>
+      `;
+      tb.appendChild(tr);
+    });
+  } catch (e) {
+    H.$("#feed-tbl tbody").innerHTML = `<tr class="empty"><td colspan="5">Failed to load feeds.</td></tr>`;
+  }
+}
+
+async function loadGroups() {
+  try {
+    const days = parseInt(H.$("#geo-days").value, 10);
+    const r = await H.get("/api/ransomware/groups", { days });
+    const out = H.$("#ransom-groups");
+    if (!r.items.length) {
+      out.innerHTML = '<div class="callout info">No data yet — ransomware ingest pulls every 30 min.</div>';
+      return;
+    }
+    const max = r.items[0].count;
+    out.innerHTML = r.items.slice(0, 10).map(it => {
+      const pct = Math.round((it.count / max) * 100);
+      return `
+        <div class="mb-3">
+          <div class="spread" style="margin-bottom:4px">
+            <span style="font:600 13px/1 var(--ff-mono);color:var(--red-hot)">${H.escapeHtml(it.group)}</span>
+            <span style="font:700 12px/1 var(--ff-display);color:var(--fg-0)">${it.count}</span>
+          </div>
+          <div style="height:4px;background:var(--bg-2);border-radius:1px;overflow:hidden">
+            <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,var(--red-hot),var(--acc-amber))"></div>
+          </div>
+        </div>
+      `;
+    }).join("");
+  } catch (e) {}
+}
+
+async function loadSectors() {
+  try {
+    const days = parseInt(H.$("#geo-days").value, 10);
+    const r = await H.get("/api/ransomware/sectors", { days });
+    const out = H.$("#ransom-sectors");
+    if (!r.items.length) {
+      out.innerHTML = '<div class="callout info">No sector data yet.</div>';
+      return;
+    }
+    const max = r.items[0].count;
+    out.innerHTML = r.items.slice(0, 10).map(it => {
+      const pct = Math.round((it.count / max) * 100);
+      return `
+        <div class="mb-3">
+          <div class="spread" style="margin-bottom:4px">
+            <span style="font:600 13px/1 var(--ff-mono);color:var(--acc-amber)">${H.escapeHtml(it.sector)}</span>
+            <span style="font:700 12px/1 var(--ff-display);color:var(--fg-0)">${it.count}</span>
+          </div>
+          <div style="height:4px;background:var(--bg-2);border-radius:1px;overflow:hidden">
+            <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,var(--acc-amber),var(--acc-magenta))"></div>
+          </div>
+        </div>
+      `;
+    }).join("");
+  } catch (e) {}
+}
+
+H.$("#geo-days").addEventListener("change", () => { loadGeo(); loadGroups(); loadSectors(); });
+
+(async () => {
+  await Promise.all([loadCentroids(), loadWorldPaths()]);
+  loadStats();
+  loadGeo();
+  loadFeeds();
+  loadGroups();
+  loadSectors();
+  loadIngestStats();
+  setInterval(() => { loadStats(); loadFeeds(); loadIngestStats(); }, 30000);
+})();
+</script>
+{% endblock %}

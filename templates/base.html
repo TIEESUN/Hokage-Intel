@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{% block title %}Hokage Intel{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Mono:wght@400;700&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/theme.css">
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <div class="app">
+    <nav class="side" aria-label="primary">
+      <a href="/" class="brand" title="HOKAGE INTEL">H</a>
+      <a href="/" class="nav {% if active == 'dashboard' %}active{% endif %}" title="Dashboard">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>
+      </a>
+      <a href="/feeds" class="nav {% if active == 'feeds' %}active{% endif %}" title="Feeds">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1.5"/></svg>
+      </a>
+      <a href="/iocs" class="nav {% if active == 'iocs' %}active{% endif %}" title="IOC Library">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+      </a>
+      <a href="/enrich" class="nav {% if active == 'enrich' %}active{% endif %}" title="Enrich">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/><line x1="11" y1="8" x2="11" y2="14"/></svg>
+      </a>
+      <a href="/cert" class="nav {% if active == 'cert' %}active{% endif %}" title="Cert Intel">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+      </a>
+      <a href="/recon" class="nav {% if active == 'recon' %}active{% endif %}" title="Recon Hub">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+      </a>
+      <a href="/actors" class="nav {% if active == 'actors' %}active{% endif %}" title="Threat Actors">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      </a>
+      <a href="/stealers" class="nav {% if active == 'stealers' or active == 'stealer_detail' %}active{% endif %}" title="Infostealers">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      </a>
+      <a href="/c2" class="nav {% if active == 'c2' %}active{% endif %}" title="C2 Listing">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/></svg>
+      </a>
+      <a href="/cves" class="nav {% if active == 'cves' or active == 'cve_detail' %}active{% endif %}" title="CVE Encyclopedia">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 2v4M16 2v4M5 8h14a2 2 0 0 1 2 2v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4v-8a2 2 0 0 1 2-2z"/><path d="M9 14l2 2 4-4"/></svg>
+      </a>
+      <a href="/extras" class="nav {% if active == 'extras' %}active{% endif %}" title="Toolkit">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polygon points="12 2 15 8.5 22 9.3 17 14 18.2 21 12 17.8 5.8 21 7 14 2 9.3 9 8.5 12 2"/></svg>
+      </a>
+      <a href="/campaigns" class="nav {% if active == 'campaigns' %}active{% endif %}" title="Campaigns">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 4l16 8-16 8V4z"/></svg>
+      </a>
+      <div class="spacer"></div>
+      <a href="/sources" class="nav {% if active == 'sources' %}active{% endif %}" title="Sources">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      </a>
+      <a href="/settings" class="nav {% if active == 'settings' %}active{% endif %}" title="Settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </a>
+    </nav>
+
+    <header class="top">
+      <div class="title">HOKAGE<span class="pipe">/</span>INTEL</div>
+      <div class="crumb">{% block crumb %}{{ active|upper }}{% endblock %}</div>
+      <div class="spacer"></div>
+      <div class="status"><span class="dot"></span><span>Live</span></div>
+      <div class="clock" id="utc-clock">--:--:-- UTC</div>
+    </header>
+
+    <main class="main">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+  <script src="/static/js/app.js"></script>
+
+  <!-- First-run wizard — shown on first visit, dismissable -->
+  <div id="wizard" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:200;align-items:center;justify-content:center;padding:24px">
+    <div style="max-width:720px;width:100%;background:var(--bg-1);border:1px solid var(--acc-cyan);box-shadow:0 0 60px var(--acc-cyan-soft);max-height:90vh;overflow:auto">
+      <div style="padding:20px 24px;border-bottom:1px solid var(--line-1);display:flex;align-items:center;gap:12px">
+        <div style="width:32px;height:32px;background:var(--red);display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--bg-0);font-family:var(--ff-display)">H</div>
+        <div>
+          <h2 style="margin:0;font-family:var(--ff-display);font-size:18px;color:var(--fg-0)">Welcome to Hokage Intel</h2>
+          <div style="font:500 11px/1 var(--ff-mono);letter-spacing:0.1em;text-transform:uppercase;color:var(--acc-cyan);margin-top:4px">Local-first threat intelligence · 5-minute setup</div>
+        </div>
+        <div style="flex:1"></div>
+        <button class="btn tiny ghost" id="wiz-skip">Skip</button>
+      </div>
+
+      <div style="padding:24px" id="wiz-body">
+        <!-- step content injected here -->
+      </div>
+
+      <div style="padding:16px 24px;border-top:1px solid var(--line-1);display:flex;align-items:center;gap:12px">
+        <div style="display:flex;gap:6px" id="wiz-dots"></div>
+        <div style="flex:1"></div>
+        <button class="btn ghost" id="wiz-prev">← Back</button>
+        <button class="btn primary" id="wiz-next">Next →</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (async function wizardBootstrap() {
+    // Skip if already dismissed (stored on the server in settings table)
+    let wizardState = "show";
+    try {
+      const r = await fetch("/api/settings/get?key=wizard_dismissed");
+      if (r.ok) {
+        const d = await r.json();
+        if (d.value === "1" || d.value === "true") wizardState = "skip";
+      }
+    } catch (e) {}
+    if (wizardState === "skip") return;
+
+    const STEPS = [
+      {
+        title: "What this is",
+        html: `
+          <p style="font:400 14px/1.7 var(--ff-body);color:var(--fg-1)">
+            <strong style="color:var(--acc-cyan)">Hokage Intel</strong> is a complete threat-intelligence platform that runs entirely on your machine.
+            No subscription, no cloud, no telemetry. Free intel sources only — you bring the API keys.
+          </p>
+          <div class="row gap-3 mt-4" style="flex-wrap:wrap">
+            <div style="flex:1;min-width:200px;padding:12px;background:var(--acc-cyan-soft);border-left:3px solid var(--acc-cyan)">
+              <div style="font:700 10px/1 var(--ff-mono);letter-spacing:0.14em;text-transform:uppercase;color:var(--acc-cyan);margin-bottom:6px">15 enrichment backends</div>
+              <div style="font:500 12px/1.4 var(--ff-mono);color:var(--fg-1)">VirusTotal · Shodan · AlienVault OTX · URLhaus · ThreatFox · crt.sh · SSL Labs · MalwareBazaar · YARAify · IPinfo · IP Detective · Feodo · AbuseIPDB · URLscan · Ransomware.live</div>
+            </div>
+            <div style="flex:1;min-width:200px;padding:12px;background:var(--acc-lime-soft);border-left:3px solid var(--acc-lime)">
+              <div style="font:700 10px/1 var(--ff-mono);letter-spacing:0.14em;text-transform:uppercase;color:var(--acc-lime);margin-bottom:6px">9 recon tools</div>
+              <div style="font:500 12px/1.4 var(--ff-mono);color:var(--fg-1)">Subdomains · DNS · RDAP whois · HIBP · username search · GitHub recon · tech-stack fingerprint · favicon hash · Google dorks builder</div>
+            </div>
+            <div style="flex:1;min-width:200px;padding:12px;background:var(--acc-magenta-soft);border-left:3px solid var(--acc-magenta)">
+              <div style="font:700 10px/1 var(--ff-mono);letter-spacing:0.14em;text-transform:uppercase;color:var(--acc-magenta);margin-bottom:6px">Threat actor encyclopedia</div>
+              <div style="font:500 12px/1.4 var(--ff-mono);color:var(--fg-1)">~150 named groups from MITRE ATT&CK · TTPs · software · IOCs · related vulnerabilities · vendor reports</div>
+            </div>
+          </div>
+        `,
+      },
+      {
+        title: "Get free API keys",
+        html: `
+          <p style="font:400 14px/1.7 var(--ff-body);color:var(--fg-1)">
+            Most enrichment backends are <strong style="color:var(--acc-lime)">free</strong> with a registered account.
+            Grab these now (or skip and add later from <a href="/settings" style="color:var(--acc-cyan)">Settings</a>):
+          </p>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px">
+            <a href="https://auth.abuse.ch/" target="_blank" class="btn ghost" style="justify-content:flex-start;text-align:left">
+              <span style="color:var(--acc-amber);font-weight:700">abuse.ch</span> · 4 backends in one
+            </a>
+            <a href="https://otx.alienvault.com/api" target="_blank" class="btn ghost" style="justify-content:flex-start">
+              <span style="color:var(--acc-cyan);font-weight:700">AlienVault OTX</span> · pulses + IOCs
+            </a>
+            <a href="https://www.virustotal.com/gui/my-apikey" target="_blank" class="btn ghost" style="justify-content:flex-start">
+              <span style="color:var(--acc-magenta);font-weight:700">VirusTotal</span> · file/url/IP scanning
+            </a>
+            <a href="https://www.abuseipdb.com/account/api" target="_blank" class="btn ghost" style="justify-content:flex-start">
+              <span style="color:var(--acc-violet);font-weight:700">AbuseIPDB</span> · IP reputation
+            </a>
+            <a href="https://urlscan.io/user/signup" target="_blank" class="btn ghost" style="justify-content:flex-start">
+              <span style="color:var(--acc-mint);font-weight:700">URLscan.io</span> · URL screenshots
+            </a>
+            <a href="https://ipinfo.io/signup" target="_blank" class="btn ghost" style="justify-content:flex-start">
+              <span style="color:var(--acc-lime);font-weight:700">IPinfo Lite</span> · ASN + geo
+            </a>
+            <a href="https://console.groq.com/keys" target="_blank" class="btn ghost" style="justify-content:flex-start">
+              <span style="color:var(--acc-pink);font-weight:700">Groq</span> · free LLM (AI Threat Intel)
+            </a>
+            <a href="https://github.com/settings/tokens" target="_blank" class="btn ghost" style="justify-content:flex-start">
+              <span style="color:var(--acc-azure);font-weight:700">GitHub PAT</span> · code-leak search
+            </a>
+          </div>
+          <div class="callout info mt-4">
+            <strong>You can use Hokage Intel with zero keys</strong> — features that need keys show a banner explaining what to add.
+          </div>
+        `,
+      },
+      {
+        title: "Populate the threat actor encyclopedia",
+        html: `
+          <p style="font:400 14px/1.7 var(--ff-body);color:var(--fg-1)">
+            The <strong style="color:var(--acc-cyan)">Threat Actors</strong> page is empty until you import data. We pull from two open sources, layered:
+          </p>
+          <ol style="margin-top:12px;padding-left:20px;line-height:2;color:var(--fg-1)">
+            <li><strong style="color:var(--acc-amber)">MITRE ATT&CK</strong> — 150 named groups with descriptions, TTPs, and software (<em>~30MB download, takes 15-30s</em>)</li>
+            <li><strong style="color:var(--acc-magenta)">AlienVault OTX</strong> — pulls actual IOCs (IPs, domains, hashes, CVEs) attributed to each actor</li>
+          </ol>
+          <p style="margin-top:12px;color:var(--fg-1)">
+            Click <strong style="color:var(--acc-cyan)">Threat Actors</strong> in the sidebar and run the two buttons in order.
+            After that, the <strong>Actor Linker</strong> tool can suggest attribution for any IOC.
+          </p>
+          <div class="callout info mt-3">
+            <strong>Recommendation:</strong> do this now while the wizard is fresh. It only takes a minute.
+          </div>
+        `,
+      },
+      {
+        title: "How feeds work",
+        html: `
+          <p style="font:400 14px/1.7 var(--ff-body);color:var(--fg-1)">
+            <strong style="color:var(--acc-cyan)">27 default sources</strong> are seeded on first run — RSS feeds, JSON feeds, and HTML scrapers
+            covering vendor blogs, vulnerability databases, ransomware leak sites, and AI/security research.
+          </p>
+          <ul style="margin-top:12px;padding-left:20px;line-height:1.8;color:var(--fg-1)">
+            <li>Ingestion runs in the background every <strong style="color:var(--acc-amber)">15 minutes</strong></li>
+            <li>Each article has its IOCs <strong style="color:var(--acc-lime)">automatically extracted</strong> and added to your library</li>
+            <li>Sources that fail 5 times in a row <strong style="color:var(--acc-magenta)">auto-retire</strong> — no permanent ERR badges</li>
+            <li>Manage sources at <a href="/sources" style="color:var(--acc-cyan)">/sources</a> — add your own RSS, HTML, or Telegram channels</li>
+          </ul>
+        `,
+      },
+      {
+        title: "You're set — go explore",
+        html: `
+          <p style="font:400 14px/1.7 var(--ff-body);color:var(--fg-1)">
+            That's the tour. Suggested first steps:
+          </p>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:16px">
+            <a href="/enrich" class="dash-tile cyan" style="text-decoration:none;display:block">
+              <div class="lab">1 · Try enrichment</div>
+              <div style="font:600 14px/1.4 var(--ff-display);color:var(--acc-cyan);margin-top:6px">Paste any IOC and see what 15 sources say.</div>
+            </a>
+            <a href="/actors" class="dash-tile magenta" style="text-decoration:none;display:block">
+              <div class="lab">2 · Import actors</div>
+              <div style="font:600 14px/1.4 var(--ff-display);color:var(--acc-magenta);margin-top:6px">Run the three import buttons in order.</div>
+            </a>
+            <a href="/recon" class="dash-tile lime" style="text-decoration:none;display:block">
+              <div class="lab">3 · Run recon</div>
+              <div style="font:600 14px/1.4 var(--ff-display);color:var(--acc-lime);margin-top:6px">Try Subdomains or Google Dorks on any domain.</div>
+            </a>
+            <a href="/settings" class="dash-tile amber" style="text-decoration:none;display:block">
+              <div class="lab">4 · Configure keys</div>
+              <div style="font:600 14px/1.4 var(--ff-display);color:var(--acc-amber);margin-top:6px">Add your free API keys to unlock backends.</div>
+            </a>
+          </div>
+          <div class="callout good mt-4">
+            <strong>You can re-open this wizard anytime</strong> from <a href="/settings" style="color:var(--acc-lime)">Settings → Show first-run wizard again</a>.
+          </div>
+        `,
+      },
+    ];
+
+    let idx = 0;
+
+    function render() {
+      const s = STEPS[idx];
+      document.getElementById("wiz-body").innerHTML = `
+        <div style="font:700 10px/1 var(--ff-mono);letter-spacing:0.16em;text-transform:uppercase;color:var(--acc-amber);margin-bottom:8px">Step ${idx + 1} of ${STEPS.length}</div>
+        <h3 style="margin:0 0 16px 0;font-family:var(--ff-display);font-size:22px;color:var(--fg-0)">${s.title}</h3>
+        ${s.html}
+      `;
+      document.getElementById("wiz-prev").style.visibility = idx === 0 ? "hidden" : "visible";
+      document.getElementById("wiz-next").textContent = idx === STEPS.length - 1 ? "Got it ✓" : "Next →";
+      document.getElementById("wiz-dots").innerHTML = STEPS.map((_, i) =>
+        `<span style="width:8px;height:8px;border-radius:50%;background:${i === idx ? 'var(--acc-cyan)' : 'var(--bg-3)'}"></span>`
+      ).join("");
+    }
+
+    async function dismiss() {
+      try {
+        await fetch("/api/settings/set", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({key: "wizard_dismissed", value: "1"}),
+        });
+      } catch (e) {}
+      document.getElementById("wizard").style.display = "none";
+    }
+
+    document.getElementById("wiz-skip").onclick = dismiss;
+    document.getElementById("wiz-prev").onclick = () => { if (idx > 0) { idx--; render(); } };
+    document.getElementById("wiz-next").onclick = () => {
+      if (idx === STEPS.length - 1) { dismiss(); return; }
+      idx++;
+      render();
+    };
+
+    render();
+    document.getElementById("wizard").style.display = "flex";
+  })();
+  </script>
+
+  <!-- =========================================================
+       Global Admiralty Legend modal (NATO 6×6 evidence grading).
+       Opened by `openAdmiraltyLegend()` from any page. Used to
+       explain the A1/B2/D4 codes shown next to each IOC.
+       ========================================================= -->
+  <div id="admiralty-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.78);z-index:9999;align-items:center;justify-content:center;padding:20px;overflow:auto">
+    <div style="background:var(--bg-0);border:1px solid var(--line-1);max-width:760px;width:100%;max-height:90vh;overflow:auto;box-shadow:0 0 0 1px var(--red),0 20px 60px rgba(0,0,0,0.5)">
+      <div style="padding:18px 24px;border-bottom:1px solid var(--line-1);display:flex;align-items:center;gap:12px">
+        <h2 style="margin:0;font:700 18px/1.2 var(--ff-sans);letter-spacing:0.02em;color:var(--fg-0)">Admiralty System — Evidence Grading</h2>
+        <div style="flex:1"></div>
+        <button class="btn tiny ghost" onclick="closeAdmiraltyLegend()" style="font-size:11px">✕ Close</button>
+      </div>
+      <div style="padding:20px 24px" id="admiralty-modal-body">
+        <p class="muted mono" style="font-size:11px;line-height:1.6;margin-bottom:14px">
+          Each IOC carries a two-character grade (e.g. <strong style="color:var(--acc-lime);font-family:var(--ff-mono)">A1</strong>, <strong style="color:var(--acc-amber);font-family:var(--ff-mono)">B3</strong>, <strong style="color:var(--acc-magenta);font-family:var(--ff-mono)">D4</strong>). The <strong>letter</strong> rates source <em>reliability</em>; the <strong>digit</strong> rates information <em>credibility</em>. The system is from NATO naval intelligence, adapted for CTI in Chapter 14 of "Advanced Cyber Threat Intelligence and Hunting".
+        </p>
+        <div id="admiralty-legend-content" class="muted mono" style="font-size:13px">Loading…</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let _admiraltyLegendCache = null;
+    async function openAdmiraltyLegend() {
+      const modal = document.getElementById("admiralty-modal");
+      const body  = document.getElementById("admiralty-legend-content");
+      modal.style.display = "flex";
+      if (_admiraltyLegendCache) return; // already rendered
+
+      try {
+        const r = await fetch("/api/admiralty/legend");
+        _admiraltyLegendCache = await r.json();
+      } catch (e) {
+        body.innerHTML = '<div class="callout danger">Failed to load legend.</div>';
+        return;
+      }
+      const lg = _admiraltyLegendCache;
+      const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+      const colorFor = letter => ({ A:'lime', B:'cyan', C:'amber', D:'magenta', E:'red', F:'violet' })[letter] || 'violet';
+
+      const relRows = lg.reliability.map(r => `
+        <tr>
+          <td style="width:48px;padding:8px 10px;text-align:center;vertical-align:top">
+            <span class="pill-bright ${colorFor(r.letter)}" style="font-size:13px;letter-spacing:0.04em;font-family:var(--ff-mono);font-weight:700">${r.letter}</span>
+          </td>
+          <td style="padding:8px 12px;vertical-align:top">
+            <div style="font-weight:600;color:var(--fg-0);font-size:13px;margin-bottom:3px">${esc(r.label)}</div>
+            <div style="font-size:11px;color:var(--fg-2);line-height:1.5">${esc(r.description)}</div>
+          </td>
+        </tr>
+      `).join("");
+
+      const credRows = lg.credibility.map(c => `
+        <tr>
+          <td style="width:48px;padding:8px 10px;text-align:center;vertical-align:top">
+            <span class="pill-bright violet" style="font-size:13px;letter-spacing:0.04em;font-family:var(--ff-mono);font-weight:700">${c.digit}</span>
+          </td>
+          <td style="padding:8px 12px;vertical-align:top">
+            <div style="font-weight:600;color:var(--fg-0);font-size:13px;margin-bottom:3px">${esc(c.label)}</div>
+            <div style="font-size:11px;color:var(--fg-2);line-height:1.5">${esc(c.description)}</div>
+          </td>
+        </tr>
+      `).join("");
+
+      const artRows = lg.artifact_defaults.map(a => `
+        <tr>
+          <td style="width:80px;padding:6px 10px;font-family:var(--ff-mono);font-size:11px;color:var(--acc-cyan);vertical-align:top">${esc(a.type)}</td>
+          <td style="width:50px;padding:6px 10px;text-align:center;vertical-align:top">
+            <span class="pill-bright ${colorFor(a.default_code[0])}" style="font-size:11px;letter-spacing:0.04em;font-family:var(--ff-mono);font-weight:700">${esc(a.default_code)}</span>
+          </td>
+          <td style="padding:6px 12px;font-size:11px;color:var(--fg-2);line-height:1.5;vertical-align:top">${esc(a.rationale)}</td>
+        </tr>
+      `).join("");
+
+      body.innerHTML = `
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:24px">
+          <div>
+            <div style="font:700 10px/1 var(--ff-mono);letter-spacing:0.14em;text-transform:uppercase;color:var(--acc-cyan);margin-bottom:10px">Source reliability (letter)</div>
+            <table style="width:100%;border-collapse:collapse">${relRows}</table>
+          </div>
+          <div>
+            <div style="font:700 10px/1 var(--ff-mono);letter-spacing:0.14em;text-transform:uppercase;color:var(--acc-violet);margin-bottom:10px">Information credibility (digit)</div>
+            <table style="width:100%;border-collapse:collapse">${credRows}</table>
+          </div>
+        </div>
+        <div>
+          <div style="font:700 10px/1 var(--ff-mono);letter-spacing:0.14em;text-transform:uppercase;color:var(--acc-amber);margin-bottom:10px">Artifact-type defaults (book's Chapter 14)</div>
+          <p style="font-size:11px;color:var(--fg-2);line-height:1.6;margin-bottom:10px">
+            Each IOC type has an intrinsic baseline reliability. A single IP defaults to <span class="pill-bright magenta" style="font-size:10px;font-family:var(--ff-mono)">D4</span> regardless of source — IPs are shared, rotated, reassigned. Custom malware hashes default to <span class="pill-bright cyan" style="font-size:10px;font-family:var(--ff-mono)">B2</span> because file hashes are stable. Source reliability can only <em>cap</em> these baselines, never raise them above the artifact's intrinsic reliability.
+          </p>
+          <table style="width:100%;border-collapse:collapse">${artRows}</table>
+        </div>
+      `;
+    }
+    function closeAdmiraltyLegend() {
+      document.getElementById("admiralty-modal").style.display = "none";
+    }
+    // Close on Escape
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape" && document.getElementById("admiralty-modal").style.display === "flex") {
+        closeAdmiraltyLegend();
+      }
+    });
+    // Close on overlay click
+    document.addEventListener("DOMContentLoaded", () => {
+      const m = document.getElementById("admiralty-modal");
+      if (m) m.addEventListener("click", e => { if (e.target === m) closeAdmiraltyLegend(); });
+    });
+  </script>
+
+  {% block scripts %}{% endblock %}
+</body>
+</html>

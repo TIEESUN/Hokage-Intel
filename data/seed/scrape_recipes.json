@@ -1,0 +1,18 @@
+[
+  {
+    "identifier": "https://www.zerodayinitiative.com/advisories/published/",
+    "listing_url": "https://www.zerodayinitiative.com/advisories/published/",
+    "base_url": "https://www.zerodayinitiative.com",
+    "link_pattern": "/advisories/ZDI-\\d{2}-\\d+/?$",
+    "max_items": 40,
+    "note": "ZDI public advisories listing — server-rendered, first page = newest"
+  },
+  {
+    "identifier": "https://github.com/advisories",
+    "listing_url": "https://github.com/advisories?type=reviewed&sort=published",
+    "base_url": "https://github.com",
+    "link_pattern": "^/advisories/GHSA-",
+    "max_items": 50,
+    "note": "GitHub Security Advisories — server-rendered, sorted by published date"
+  }
+]

@@ -1,0 +1,301 @@
+{% extends "base.html" %}
+{% block title %}CVE Encyclopedia — Hokage Intel{% endblock %}
+{% block content %}
+
+<h1 class="h-section">CVE Encyclopedia</h1>
+<p class="muted mono mb-5" style="font-size:11px;letter-spacing:0.1em;text-transform:uppercase">
+  Vulnerabilities discovered from feeds + CISA KEV + NVD enrichment · Auto-linked to known threat actors when feed evidence connects them
+</p>
+
+<!-- Stats card with ingest buttons -->
+<div class="panel mb-5" style="border-left:3px solid var(--red)">
+  <div class="panel-body">
+    <div class="row gap-5" style="align-items:center;flex-wrap:wrap">
+      <div>
+        <div class="h-eyebrow" style="color:var(--red)">Total CVEs</div>
+        <div style="font:700 28px/1 var(--ff-mono);color:var(--fg-0);margin-top:4px" id="cve-total">—</div>
+        <div style="font-size:10px;color:var(--fg-2);font-family:var(--ff-mono);margin-top:4px" id="cve-enriched-line">— enriched</div>
+      </div>
+      <div style="border-left:1px solid var(--line-1);padding-left:24px">
+        <div class="h-eyebrow" style="color:var(--red-hot)">CISA KEV</div>
+        <div style="font:700 22px/1 var(--ff-mono);color:var(--red-hot);margin-top:4px" id="cve-kev">—</div>
+        <div style="font-size:10px;color:var(--fg-2);font-family:var(--ff-mono);margin-top:4px" id="cve-kev-ransom">— in ransomware</div>
+      </div>
+      <div style="border-left:1px solid var(--line-1);padding-left:24px">
+        <div class="h-eyebrow" style="color:var(--acc-amber)">By severity</div>
+        <div style="margin-top:6px" id="cve-sev-pills"></div>
+      </div>
+      <div style="border-left:1px solid var(--line-1);padding-left:24px">
+        <div class="h-eyebrow" style="color:var(--acc-magenta)">Actor links</div>
+        <div style="font:700 22px/1 var(--ff-mono);color:var(--acc-magenta);margin-top:4px" id="cve-actor-links">—</div>
+        <div style="font-size:10px;color:var(--fg-2);font-family:var(--ff-mono);margin-top:4px" id="cve-actor-links-detail">— evidence rows · — actors · — CVEs</div>
+        <div style="margin-top:6px" id="cve-link-sources"></div>
+      </div>
+      <div class="grow"></div>
+      <div style="display:flex;flex-direction:column;gap:6px;min-width:300px">
+        <button class="btn ghost" id="btn-seed-feeds" style="font-size:11px;text-align:left">
+          ⚡ Discover CVEs from existing feeds
+        </button>
+        <button class="btn ghost" id="btn-kev" style="font-size:11px;text-align:left">
+          ⚡ Pull CISA KEV (known-exploited list)
+        </button>
+        <button class="btn ghost" id="btn-enrich" style="font-size:11px;text-align:left">
+          ⚡ Enrich pending CVEs from NVD
+        </button>
+      </div>
+    </div>
+    <div id="ingest-status" style="margin-top:10px;font-size:11px;font-family:var(--ff-mono);color:var(--fg-2);min-height:1.2em"></div>
+  </div>
+</div>
+
+<!-- Filters -->
+<div class="panel mb-4">
+  <div class="panel-body">
+    <div class="row gap-3" style="flex-wrap:wrap;align-items:end">
+      <div style="flex:2;min-width:240px">
+        <label class="h-eyebrow" style="color:var(--fg-2);display:block;margin-bottom:4px">Search</label>
+        <input id="f-q" class="in" placeholder="CVE-ID, description, vendor…"
+               style="width:100%;padding:8px 10px;font-family:var(--ff-mono);font-size:13px">
+      </div>
+      <div style="flex:1;min-width:140px">
+        <label class="h-eyebrow" style="color:var(--acc-amber);display:block;margin-bottom:4px">Severity</label>
+        <select id="f-severity" class="in" style="width:100%;padding:8px 10px;font-family:var(--ff-mono);font-size:13px">
+          <option value="">All</option>
+          <option value="CRITICAL">Critical (9-10)</option>
+          <option value="HIGH">High (7-9)</option>
+          <option value="MEDIUM">Medium (4-7)</option>
+          <option value="LOW">Low (0-4)</option>
+        </select>
+      </div>
+      <div style="flex:1;min-width:140px">
+        <label class="h-eyebrow" style="color:var(--red-hot);display:block;margin-bottom:4px">CISA KEV</label>
+        <select id="f-kev" class="in" style="width:100%;padding:8px 10px;font-family:var(--ff-mono);font-size:13px">
+          <option value="">All</option>
+          <option value="kev">On KEV list</option>
+          <option value="ransomware">Used in ransomware</option>
+        </select>
+      </div>
+      <div style="flex:1;min-width:140px">
+        <label class="h-eyebrow" style="color:var(--acc-cyan);display:block;margin-bottom:4px">Vendor</label>
+        <input id="f-vendor" class="in" placeholder="microsoft, apache…"
+               style="width:100%;padding:8px 10px;font-family:var(--ff-mono);font-size:13px">
+      </div>
+      <button class="btn ghost" id="btn-reset" style="white-space:nowrap">Reset</button>
+    </div>
+  </div>
+</div>
+
+<!-- Results -->
+<div class="panel">
+  <div class="panel-head">
+    <h3>Vulnerabilities <span class="muted mono" style="font-size:11px;margin-left:4px" id="result-count">· loading…</span></h3>
+  </div>
+  <div class="panel-body" style="padding:0">
+    <div style="overflow-x:auto">
+      <table style="width:100%;border-collapse:collapse;font-size:13px">
+        <thead>
+          <tr style="background:var(--bg-1);border-bottom:1px solid var(--line-1)">
+            <th style="text-align:left;padding:10px 12px;font:700 10px/1.4 var(--ff-mono);letter-spacing:0.12em;text-transform:uppercase;color:var(--fg-2)">CVE-ID</th>
+            <th style="text-align:left;padding:10px 12px;font:700 10px/1.4 var(--ff-mono);letter-spacing:0.12em;text-transform:uppercase;color:var(--fg-2)">Score</th>
+            <th style="text-align:left;padding:10px 12px;font:700 10px/1.4 var(--ff-mono);letter-spacing:0.12em;text-transform:uppercase;color:var(--fg-2)">Description</th>
+            <th style="text-align:left;padding:10px 12px;font:700 10px/1.4 var(--ff-mono);letter-spacing:0.12em;text-transform:uppercase;color:var(--fg-2)">Vendor / Product</th>
+            <th style="text-align:left;padding:10px 12px;font:700 10px/1.4 var(--ff-mono);letter-spacing:0.12em;text-transform:uppercase;color:var(--fg-2)">Flags</th>
+            <th style="text-align:left;padding:10px 12px;font:700 10px/1.4 var(--ff-mono);letter-spacing:0.12em;text-transform:uppercase;color:var(--fg-2)">Published</th>
+          </tr>
+        </thead>
+        <tbody id="cve-rows">
+          <tr><td colspan="6" style="text-align:center;padding:30px;color:var(--fg-2);font-family:var(--ff-mono)">Loading…</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="row" style="padding:12px;border-top:1px solid var(--line-1);align-items:center;flex-wrap:wrap;gap:10px">
+      <div style="font-size:11px;color:var(--fg-2);font-family:var(--ff-mono)" id="page-info">—</div>
+      <div class="grow"></div>
+      <button class="btn tiny ghost" id="btn-prev">← Prev</button>
+      <button class="btn tiny ghost" id="btn-next">Next →</button>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+let state = { offset: 0, limit: 50, q: "", severity: "",
+              kev_only: false, ransomware_only: false, vendor: "", total: 0 };
+
+const sevColor = sev => ({
+  CRITICAL: "red", HIGH: "amber", MEDIUM: "cyan", LOW: "violet"
+})[sev] || "violet";
+
+async function loadStats() {
+  let s;
+  try { s = await H.get("/api/cves/stats"); } catch (e) { return; }
+  H.$("#cve-total").textContent      = (s.total || 0).toLocaleString();
+  H.$("#cve-enriched-line").textContent = `${(s.enriched || 0).toLocaleString()} enriched`;
+  H.$("#cve-kev").textContent        = (s.kev || 0).toLocaleString();
+  H.$("#cve-kev-ransom").textContent = `${(s.kev_ransomware || 0).toLocaleString()} in ransomware`;
+  // Big number = unique CVE↔actor pairs
+  H.$("#cve-actor-links").textContent = (s.actor_links || 0).toLocaleString();
+  // Sub-line: evidence rows + unique actors + unique CVEs with links
+  H.$("#cve-actor-links-detail").textContent =
+    `${(s.actor_evidence || 0).toLocaleString()} evidence · ${(s.actors_with_cves || 0)} actors · ${(s.cves_with_actors || 0)} CVEs`;
+  // Source breakdown — tells the user WHERE links came from
+  const srcColors = {feed: "violet", otx: "magenta", manual: "lime", mitre: "cyan"};
+  const srcEntries = Object.entries(s.links_by_source || {});
+  if (srcEntries.length === 0) {
+    H.$("#cve-link-sources").innerHTML = '<span style="font-size:10px;color:var(--fg-2);font-family:var(--ff-mono)">no links yet — run Discover or OTX</span>';
+  } else {
+    H.$("#cve-link-sources").innerHTML = srcEntries
+      .sort((a, b) => b[1] - a[1])
+      .map(([src, n]) => `<span class="pill-bright ${srcColors[src] || 'violet'}" style="font-size:9px;font-family:var(--ff-mono);margin:0 4px 4px 0;display:inline-block">${H.escapeHtml(src)}: ${n}</span>`)
+      .join("");
+  }
+  H.$("#cve-sev-pills").innerHTML = Object.entries(s.by_severity || {})
+    .map(([sev, n]) => `<span class="pill-bright ${sevColor(sev)}" style="font-size:10px;font-family:var(--ff-mono);margin:0 4px 4px 0;display:inline-block">${sev}: ${n}</span>`)
+    .join("");
+}
+
+async function loadData() {
+  const tbody = H.$("#cve-rows");
+  tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:30px;color:var(--fg-2);font-family:var(--ff-mono)">Loading…</td></tr>';
+  const params = new URLSearchParams({
+    limit: state.limit, offset: state.offset, q: state.q,
+    severity: state.severity, vendor: state.vendor,
+    kev_only: state.kev_only ? "true" : "false",
+    ransomware_only: state.ransomware_only ? "true" : "false",
+  });
+  let r;
+  try { r = await H.get("/api/cves?" + params.toString()); }
+  catch (e) {
+    tbody.innerHTML = `<tr><td colspan="6" style="padding:30px;color:var(--red-hot);text-align:center">Error: ${H.escapeHtml(e.message)}</td></tr>`;
+    return;
+  }
+  state.total = r.total;
+  H.$("#result-count").textContent = `· ${r.total.toLocaleString()} entries`;
+  H.$("#page-info").textContent = r.total === 0
+    ? "No results"
+    : `${(r.offset + 1).toLocaleString()}–${Math.min(r.offset + r.items.length, r.total).toLocaleString()} of ${r.total.toLocaleString()}`;
+
+  if (!r.items.length) {
+    tbody.innerHTML = `<tr><td colspan="6" style="padding:40px;text-align:center;color:var(--fg-2);font-family:var(--ff-mono);font-size:12px;line-height:1.7">
+      <strong style="color:var(--acc-amber)">Empty encyclopedia.</strong><br>
+      Start by clicking <strong>Pull CISA KEV</strong> (no API key needed, ~1000 entries) or <strong>Discover CVEs from existing feeds</strong> (scans what's in your DB).<br>
+      Then click <strong>Enrich pending</strong> to fill in CVSS scores, descriptions, and CPEs from NVD.
+    </td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = r.items.map(c => {
+    const scoreColor = c.cvss3_severity ? `var(--acc-${sevColor(c.cvss3_severity)})` : "var(--fg-2)";
+    const scoreCell = c.cvss3_score != null
+      ? `<div style="font-family:var(--ff-mono);font-size:13px"><strong style="color:${scoreColor}">${c.cvss3_score.toFixed(1)}</strong></div><div style="font-family:var(--ff-mono);font-size:9px;color:var(--fg-2);letter-spacing:0.1em">${H.escapeHtml(c.cvss3_severity || '')}</div>`
+      : '<span class="muted mono" style="font-size:10px">unenriched</span>';
+    const flags = [];
+    if (c.kev) flags.push(`<span class="pill-bright red" style="font-size:9px;font-family:var(--ff-mono)" title="On CISA Known-Exploited list">KEV</span>`);
+    if (c.kev_ransomware) flags.push(`<span class="pill-bright magenta" style="font-size:9px;font-family:var(--ff-mono)" title="Used in known ransomware campaigns">RANSOM</span>`);
+    if (!c.enriched) flags.push(`<span class="pill-bright violet" style="font-size:9px;font-family:var(--ff-mono)" title="Not yet enriched from NVD">stub</span>`);
+    const vendor = (c.vendors || []).slice(0, 2).join(", ") + ((c.vendors || []).length > 2 ? " …" : "");
+    const product = (c.products || []).slice(0, 2).join(", ") + ((c.products || []).length > 2 ? " …" : "");
+    const desc = (c.description || "").slice(0, 180) + ((c.description || "").length > 180 ? "…" : "");
+    return `
+      <tr style="border-bottom:1px solid var(--line-1)">
+        <td style="padding:8px 12px;vertical-align:top">
+          <a href="https://nvd.nist.gov/vuln/detail/${encodeURIComponent(c.cve_id)}" target="_blank" rel="noopener" style="color:var(--acc-cyan);text-decoration:none;font-family:var(--ff-mono);font-size:12px;font-weight:700">${H.escapeHtml(c.cve_id)}</a>
+        </td>
+        <td style="padding:8px 12px;vertical-align:top">${scoreCell}</td>
+        <td style="padding:8px 12px;vertical-align:top;font-size:11px;color:var(--fg-1);line-height:1.5;max-width:420px">${H.escapeHtml(desc) || '<span class="muted mono">no description</span>'}</td>
+        <td style="padding:8px 12px;vertical-align:top;font-size:11px;font-family:var(--ff-mono);color:var(--fg-1)">
+          ${vendor ? `<div>${H.escapeHtml(vendor)}</div>` : ''}
+          ${product ? `<div style="color:var(--fg-2);font-size:10px">${H.escapeHtml(product)}</div>` : ''}
+        </td>
+        <td style="padding:8px 12px;vertical-align:top">${flags.join(" ") || '<span class="muted mono" style="font-size:10px">—</span>'}</td>
+        <td style="padding:8px 12px;vertical-align:top;font-family:var(--ff-mono);font-size:10px;color:var(--fg-2)">${c.published ? c.published.slice(0,10) : '<span class="muted mono">—</span>'}</td>
+      </tr>
+    `;
+  }).join("");
+  H.$("#btn-prev").disabled = state.offset === 0;
+  H.$("#btn-next").disabled = (state.offset + state.limit) >= state.total;
+}
+
+// ---- Ingest buttons -------------------------------------------------
+async function runIngest(btnSel, endpoint, labelRunning) {
+  const btn = H.$(btnSel);
+  const status = H.$("#ingest-status");
+  const orig = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = labelRunning;
+  status.style.color = "var(--acc-violet)";
+  status.textContent = "⟳ " + labelRunning + "…";
+  try {
+    const r = await H.post(endpoint, {});
+    if (r.ok === false) {
+      status.style.color = "var(--red-hot)";
+      status.textContent = "✗ " + (r.error || "Failed.");
+    } else {
+      status.style.color = "var(--acc-lime)";
+      let msg = "✓ Done.";
+      if (r.cves_new != null)       msg = `✓ Discovered ${r.cves_new.toLocaleString()} new CVEs across ${r.feeds_scanned.toLocaleString()} feed items · ${r.actor_links_new} actor links created.`;
+      else if (r.fetched != null)   msg = `✓ CISA KEV: ${r.fetched.toLocaleString()} total entries · ${r.newly_inserted} new CVE rows · ${r.newly_marked} existing rows marked as KEV · ${(r.actor_links_new || 0)} new actor links from CISA descriptions.`;
+      else if (r.enriched != null)  msg = `✓ NVD enrichment: ${r.enriched.toLocaleString()}/${r.to_enrich.toLocaleString()} pulled (${r.failed} failed) · ${(r.actor_links_new || 0)} new actor links · rate_limit=${r.rate_limit}`;
+      status.textContent = msg;
+      loadStats();
+      loadData();
+    }
+  } catch (e) {
+    status.style.color = "var(--red-hot)";
+    status.textContent = "✗ " + e.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = orig;
+  }
+}
+
+H.$("#btn-seed-feeds").addEventListener("click", () =>
+  runIngest("#btn-seed-feeds", "/api/cves/seed-from-feeds",
+            "Scanning feed items for CVE-IDs"));
+H.$("#btn-kev").addEventListener("click", () =>
+  runIngest("#btn-kev", "/api/cves/import/cisa-kev",
+            "Pulling CISA KEV"));
+H.$("#btn-enrich").addEventListener("click", () =>
+  runIngest("#btn-enrich", "/api/cves/enrich-pending",
+            "Enriching from NVD (rate-limited — this can take a few minutes)"));
+
+// ---- Filter handlers ------------------------------------------------
+let _qTimer = null;
+H.$("#f-q").addEventListener("input", e => {
+  clearTimeout(_qTimer);
+  _qTimer = setTimeout(() => { state.q = e.target.value.trim(); state.offset = 0; loadData(); }, 250);
+});
+H.$("#f-vendor").addEventListener("input", e => {
+  clearTimeout(_qTimer);
+  _qTimer = setTimeout(() => { state.vendor = e.target.value.trim(); state.offset = 0; loadData(); }, 250);
+});
+H.$("#f-severity").addEventListener("change", e => {
+  state.severity = e.target.value; state.offset = 0; loadData();
+});
+H.$("#f-kev").addEventListener("change", e => {
+  const v = e.target.value;
+  state.kev_only = v === "kev" || v === "ransomware";
+  state.ransomware_only = v === "ransomware";
+  state.offset = 0; loadData();
+});
+H.$("#btn-reset").addEventListener("click", () => {
+  H.$("#f-q").value = ""; H.$("#f-severity").value = "";
+  H.$("#f-kev").value = ""; H.$("#f-vendor").value = "";
+  state = { ...state, q: "", severity: "", kev_only: false, ransomware_only: false, vendor: "", offset: 0 };
+  loadData();
+});
+H.$("#btn-prev").addEventListener("click", () => {
+  state.offset = Math.max(0, state.offset - state.limit); loadData();
+});
+H.$("#btn-next").addEventListener("click", () => {
+  if (state.offset + state.limit < state.total) {
+    state.offset += state.limit; loadData();
+  }
+});
+
+loadStats();
+loadData();
+</script>
+{% endblock %}

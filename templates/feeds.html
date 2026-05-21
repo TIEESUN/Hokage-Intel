@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Feeds — Hokage Intel{% endblock %}
+{% block content %}
+
+<h1 class="h-section">Threat feeds</h1>
+<p class="muted mono mb-5" style="font-size:11px;letter-spacing:0.1em;text-transform:uppercase">RSS · Telegram · Articles · ingested every 15min</p>
+
+<div class="panel">
+  <div class="toolbar">
+    <select class="in" id="filter-sev">
+      <option value="all">All severity</option>
+      <option value="critical">Critical</option>
+      <option value="high">High</option>
+      <option value="medium">Medium</option>
+      <option value="low">Low</option>
+      <option value="info">Info</option>
+    </select>
+    <input class="in" id="filter-q" placeholder="Search title or content..." />
+    <div class="grow"></div>
+    <button class="btn primary" id="btn-refresh">Force refresh</button>
+  </div>
+
+  <table class="tbl" id="feeds-tbl">
+    <thead>
+      <tr>
+        <th style="width:80px">Sev</th>
+        <th style="width:160px">Source</th>
+        <th>Title</th>
+        <th style="width:60px">IOCs</th>
+        <th style="width:100px">Time</th>
+      </tr>
+    </thead>
+    <tbody><tr class="empty"><td colspan="5">Loading...</td></tr></tbody>
+  </table>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+async function load() {
+  const sev = H.$("#filter-sev").value;
+  const q = H.$("#filter-q").value.trim();
+  const params = { limit: 200 };
+  if (sev !== "all") params.severity = sev;
+  if (q) params.q = q;
+  const data = await H.get("/api/feeds", params);
+  const tb = H.$("#feeds-tbl tbody");
+  tb.innerHTML = "";
+  if (!data.items.length) {
+    tb.innerHTML = `<tr class="empty"><td colspan="5">No feeds match. Try forcing a refresh.</td></tr>`;
+    return;
+  }
+  data.items.forEach(it => {
+    const tr = H.el("tr");
+    tr.innerHTML = `
+      <td>${H.sev(it.severity)}</td>
+      <td class="mono dim" style="font-size:11px">${H.escapeHtml(it.source_name || "—")}</td>
+      <td>
+        <a href="${H.escapeHtml(it.url || '#')}" target="_blank" rel="noopener">${H.escapeHtml((it.title || "(no title)").slice(0, 220))}</a>
+        <div class="muted mono" style="font-size:10px;margin-top:3px">${H.escapeHtml((it.content || "").slice(0, 220).replace(/\\s+/g, " "))}</div>
+      </td>
+      <td class="mono">${it.ioc_count || 0}</td>
+      <td class="mono dim">${H.relTime(it.ingested_at)}</td>
+    `;
+    tb.appendChild(tr);
+  });
+}
+
+H.$("#filter-sev").addEventListener("change", load);
+let qTimer; H.$("#filter-q").addEventListener("input", () => {
+  clearTimeout(qTimer); qTimer = setTimeout(load, 250);
+});
+
+H.$("#btn-refresh").addEventListener("click", async (e) => {
+  e.target.disabled = true;
+  e.target.textContent = "Refreshing...";
+  try {
+    const r = await H.post("/api/feeds/refresh", {});
+    H.toast(`Pulled ${r.totals.new} new items, ${r.totals.iocs} IOCs.`, "ok");
+  } catch (err) {
+    H.toast("Refresh failed: " + err.message, "err");
+  } finally {
+    e.target.disabled = false;
+    e.target.textContent = "Force refresh";
+    load();
+  }
+});
+
+load();
+</script>
+{% endblock %}

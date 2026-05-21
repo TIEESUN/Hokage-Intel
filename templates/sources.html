@@ -1,0 +1,258 @@
+{% extends "base.html" %}
+{% block title %}Sources — Hokage Intel{% endblock %}
+{% block content %}
+
+<h1 class="h-section">Sources</h1>
+<p class="muted mono mb-5" style="font-size:11px;letter-spacing:0.1em;text-transform:uppercase">
+  RSS feeds · Telegram channels · JSON feeds · article URLs · sources auto-retire after 5 consecutive failures
+</p>
+
+<div class="panel">
+  <div class="toolbar">
+    <select class="in" id="f-type" style="min-width:160px">
+      <option value="all">All types</option>
+      <option value="rss">RSS</option>
+      <option value="html">HTML scrape</option>
+      <option value="json">JSON</option>
+      <option value="telegram">Telegram</option>
+      <option value="article">Article</option>
+      <option value="manual">Manual</option>
+    </select>
+    <select class="in" id="f-active" style="min-width:160px">
+      <option value="all">All status</option>
+      <option value="1">Active only</option>
+      <option value="0">Disabled only</option>
+      <option value="retired">Retired only</option>
+    </select>
+    <input class="in" id="f-q" placeholder="Search name or category..." />
+    <div class="grow"></div>
+    <button class="btn primary" id="btn-add">+ Add source</button>
+  </div>
+
+  <table class="tbl" id="src-tbl">
+    <thead>
+      <tr>
+        <th style="width:120px">Status</th>
+        <th style="width:80px">Type</th>
+        <th>Name</th>
+        <th>Identifier</th>
+        <th style="width:100px">Category</th>
+        <th style="width:120px">Last scraped</th>
+        <th style="width:80px">Hits</th>
+        <th style="width:240px"></th>
+      </tr>
+    </thead>
+    <tbody><tr class="empty"><td colspan="8">Loading...</td></tr></tbody>
+  </table>
+</div>
+
+<div id="modal" class="hidden"></div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+let _allSources = [];
+
+async function load() {
+  const data = await H.get("/api/sources");
+  _allSources = data.items;
+  render();
+}
+
+function render() {
+  const t = H.$("#f-type").value;
+  const a = H.$("#f-active").value;
+  const q = H.$("#f-q").value.trim().toLowerCase();
+  const filtered = _allSources.filter(s => {
+    if (t !== "all" && s.type !== t) return false;
+    if (a === "retired") {
+      if (!s.retired) return false;
+    } else if (a !== "all") {
+      if (s.retired) return false;
+      if (String(s.active) !== a) return false;
+    }
+    if (q && !(s.name.toLowerCase().includes(q) || (s.category || "").toLowerCase().includes(q))) return false;
+    return true;
+  });
+
+  const tb = H.$("#src-tbl tbody");
+  tb.innerHTML = "";
+  if (!filtered.length) {
+    tb.innerHTML = `<tr class="empty"><td colspan="8">No sources match.</td></tr>`;
+    return;
+  }
+  filtered.forEach(s => {
+    const tr = H.el("tr");
+
+    let statusPill;
+    if (s.retired) {
+      statusPill = `<span class="pill err" title="Auto-retired after 5 failures">RETIRED</span>`;
+    } else if (s.active) {
+      statusPill = `<span class="pill ok">active</span>`;
+    } else {
+      statusPill = `<span class="pill dim">off</span>`;
+    }
+
+    // Only show ERR badge if we have 3+ consecutive failures (filters transient hiccups)
+    const fails = s.consecutive_failures || 0;
+    let errBadge = "";
+    if (fails >= 3 && !s.retired) {
+      errBadge = `<span class="pill warn" title="${H.escapeHtml(s.last_error || '')}">${fails} fails</span>`;
+    }
+
+    let actions;
+    if (s.retired) {
+      actions = `
+        <button class="btn tiny ghost" data-revive="${s.id}">Revive</button>
+        <button class="btn tiny ghost" data-del="${s.id}">Del</button>
+      `;
+    } else {
+      actions = `
+        <button class="btn tiny ghost" data-test="${s.id}">Test</button>
+        <button class="btn tiny ghost" data-toggle="${s.id}" data-active="${s.active}">${s.active ? "Disable" : "Enable"}</button>
+        <button class="btn tiny ghost" data-del="${s.id}">Del</button>
+      `;
+    }
+
+    tr.innerHTML = `
+      <td>${statusPill} ${errBadge}</td>
+      <td><span class="pill dim">${s.type}</span></td>
+      <td><strong>${H.escapeHtml(s.name)}</strong>${s.last_error && fails > 0 ? `<div class="muted mono" style="font-size:10px;margin-top:3px;color:var(--sev-medium)">${H.escapeHtml(s.last_error.slice(0, 120))}</div>` : ''}</td>
+      <td class="ioc-val mono dim" style="font-size:11px">${H.escapeHtml(s.identifier)}</td>
+      <td class="mono dim" style="font-size:11px">${H.escapeHtml(s.category || "—")}</td>
+      <td class="mono dim">${H.relTime(s.last_scraped)}</td>
+      <td class="mono">${s.scrape_count || 0}</td>
+      <td class="row-action">${actions}</td>
+    `;
+
+    const testBtn = tr.querySelector("[data-test]");
+    if (testBtn) testBtn.onclick = async () => {
+      testBtn.disabled = true;
+      testBtn.textContent = "Testing...";
+      try {
+        const r = await H.post(`/api/sources/${s.id}/test`, {});
+        if (r.ok) {
+          // Stat field names vary by source type:
+          //   RSS:      fetched, new, iocs
+          //   Telegram: messages, new, iocs
+          //   HTML:     fetched, new
+          //   JSON:     fetched, new
+          const stats = r.stats || {};
+          const fetched = stats.fetched ?? stats.messages ?? 0;
+          const fresh   = stats.new ?? 0;
+          const iocs    = stats.iocs;
+          let msg = `OK: ${fetched} items, ${fresh} new`;
+          if (iocs !== undefined) msg += `, ${iocs} IOC${iocs === 1 ? '' : 's'}`;
+          H.toast(msg, "ok");
+        } else {
+          H.toast(`Failed: ${r.stats?.error || r.message}`, "err");
+        }
+        load();
+      } catch (e) { H.toast(e.message, "err"); }
+      finally {
+        testBtn.disabled = false; testBtn.textContent = "Test";
+      }
+    };
+
+    const toggleBtn = tr.querySelector("[data-toggle]");
+    if (toggleBtn) toggleBtn.onclick = async () => {
+      try {
+        await H.api(`/api/sources/${s.id}`, {
+          method: "PATCH", body: { active: !s.active },
+        });
+        H.toast(s.active ? "Disabled." : "Enabled.", "ok");
+        load();
+      } catch (e) { H.toast(e.message, "err"); }
+    };
+
+    const reviveBtn = tr.querySelector("[data-revive]");
+    if (reviveBtn) reviveBtn.onclick = async () => {
+      try {
+        await H.api(`/api/sources/${s.id}`, {
+          method: "PATCH", body: { retired: false, active: true },
+        });
+        H.toast("Revived. Failure counter cleared.", "ok"); load();
+      } catch (e) { H.toast(e.message, "err"); }
+    };
+
+    tr.querySelector("[data-del]").onclick = async () => {
+      if (!confirm(`Delete source "${s.name}"?`)) return;
+      try {
+        await H.del(`/api/sources/${s.id}`);
+        H.toast("Deleted.", "ok"); load();
+      } catch (e) { H.toast(e.message, "err"); }
+    };
+
+    tb.appendChild(tr);
+  });
+}
+
+H.$$("#f-type, #f-active").forEach(s => s.addEventListener("change", render));
+let qT; H.$("#f-q").addEventListener("input", () => { clearTimeout(qT); qT = setTimeout(render, 150); });
+
+H.$("#btn-add").addEventListener("click", () => {
+  const m = H.$("#modal");
+  m.classList.remove("hidden");
+  m.innerHTML = `
+    <div class="modal-mask">
+      <div class="modal">
+        <div class="panel-head"><h3>Add source</h3>
+          <div class="grow"></div>
+          <button class="btn tiny ghost" id="m-close">✕</button>
+        </div>
+        <div class="panel-body">
+          <div class="field"><label class="lab">Name</label><input class="in" id="m-name" placeholder="e.g. The Hacker News" autofocus></div>
+          <div class="field"><label class="lab">Type</label>
+            <select class="in" id="m-type">
+              <option value="rss">RSS feed</option>
+              <option value="html">HTML scrape (no RSS available)</option>
+              <option value="json">JSON feed (CISA KEV format)</option>
+              <option value="telegram">Telegram channel</option>
+              <option value="article">Single article URL</option>
+              <option value="manual">Manual list</option>
+            </select>
+          </div>
+          <div class="field"><label class="lab">Identifier</label><input class="in" id="m-id" placeholder="https://... or @channel"></div>
+          <div class="field"><label class="lab">Category</label><input class="in" id="m-cat" placeholder="general / vendor / cve / ransomware / osint / ai"></div>
+          <div class="row gap-3">
+            <button class="btn primary" id="m-save">Save</button>
+            <button class="btn ghost" id="m-cancel">Cancel</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+  const close = () => { m.classList.add("hidden"); m.innerHTML = ""; };
+  H.$("#m-close").onclick = close;
+  H.$("#m-cancel").onclick = close;
+  H.$("#m-save").onclick = async () => {
+    const name = H.$("#m-name").value.trim();
+    const id = H.$("#m-id").value.trim();
+    const type = H.$("#m-type").value;
+    if (!id) { H.toast("Identifier required.", "err"); return; }
+    if (type !== "telegram" && !name) { H.toast("Name required.", "err"); return; }
+    try {
+      if (type === "telegram") {
+        // Use the dedicated endpoint that validates the channel exists,
+        // resolves its display name, and prevents duplicates
+        const r = await H.post("/api/sources/telegram/add", {
+          channel: id,
+          category: H.$("#m-cat").value.trim() || "general",
+        });
+        if (!r.ok) { H.toast(r.error || "Could not add channel.", "err"); return; }
+        H.toast(`Added "${r.name}" (${r.sample_message_count} recent posts)`, "ok");
+      } else {
+        await H.post("/api/sources", {
+          name, type, identifier: id,
+          category: H.$("#m-cat").value.trim() || "general", active: true,
+        });
+        H.toast("Source added.", "ok");
+      }
+      close(); load();
+    } catch (e) { H.toast(e.message, "err"); }
+  };
+});
+
+load();
+</script>
+{% endblock %}

@@ -1,0 +1,660 @@
+{% extends "base.html" %}
+{% block title %}Recon Hub — Hokage Intel{% endblock %}
+{% block content %}
+
+<h1 class="h-section">Recon Hub</h1>
+<p class="muted mono mb-5" style="font-size:11px;letter-spacing:0.1em;text-transform:uppercase">
+  Nine OSINT investigation tools · target a domain, IP, email, username, or URL
+</p>
+
+<div class="tabs" style="flex-wrap:wrap">
+  <button class="tab active" data-tab="subdomains">Subdomains</button>
+  <button class="tab" data-tab="dns">DNS</button>
+  <button class="tab" data-tab="rdap">RDAP whois</button>
+  <button class="tab" data-tab="hibp">Breach checks</button>
+  <button class="tab" data-tab="username">Username</button>
+  <button class="tab" data-tab="github">GitHub</button>
+  <button class="tab" data-tab="tech">Tech stack</button>
+  <button class="tab" data-tab="favicon">Favicon hash</button>
+  <button class="tab" data-tab="dorks">Google dorks</button>
+</div>
+
+<!-- =========================== SUBDOMAINS =========================== -->
+<div class="tab-panel" data-tab="subdomains">
+  <div class="tool-intro">
+    <h2>Subdomain enumeration</h2>
+    <p>
+      Pivots off every TLS certificate ever issued for a domain via public Certificate Transparency logs (<strong>crt.sh</strong>).
+      This catches subdomains that aren't published in DNS, never appear on a website, and aren't in <code>robots.txt</code>—
+      anything that's been served HTTPS leaves a fingerprint here.
+    </p>
+  </div>
+  <div class="panel">
+    <div class="panel-body">
+      <div class="row gap-3">
+        <input class="in" id="sd-target" placeholder="apex domain — e.g. example.com" style="flex:1">
+        <button class="btn primary" data-recon="subdomains">Enumerate</button>
+      </div>
+    </div>
+  </div>
+  <div id="sd-out" class="mt-4"></div>
+</div>
+
+<!-- =========================== DNS =========================== -->
+<div class="tab-panel hidden" data-tab="dns">
+  <div class="tool-intro">
+    <h2>DNS recon</h2>
+    <p>
+      Resolves the eight most useful record types in parallel: <strong>A</strong>, <strong>AAAA</strong>, <strong>MX</strong>,
+      <strong>NS</strong>, <strong>TXT</strong>, <strong>CNAME</strong>, <strong>SOA</strong>, and <strong>CAA</strong>.
+      Useful for identifying the hosting provider, mail infrastructure, SPF/DMARC posture, and certificate authorisation policy.
+    </p>
+  </div>
+  <div class="panel">
+    <div class="panel-body">
+      <div class="row gap-3">
+        <input class="in" id="dns-target" placeholder="domain — e.g. example.com" style="flex:1">
+        <button class="btn primary" data-recon="dns">Query</button>
+      </div>
+    </div>
+  </div>
+  <div id="dns-out" class="mt-4"></div>
+</div>
+
+<!-- =========================== RDAP =========================== -->
+<div class="tab-panel hidden" data-tab="rdap">
+  <div class="tool-intro">
+    <h2>RDAP whois</h2>
+    <p>
+      Modern JSON-based replacement for the legacy whois protocol. Works for both <strong>domains</strong> and <strong>IP addresses</strong> —
+      returns the registrar, registration events, nameservers, and contact entities (where the registry exposes them).
+      No rate limit, no scraping required.
+    </p>
+  </div>
+  <div class="panel">
+    <div class="panel-body">
+      <div class="row gap-3">
+        <input class="in" id="rdap-target" placeholder="domain or IP — e.g. example.com or 1.2.3.4" style="flex:1">
+        <button class="btn primary" data-recon="rdap">Lookup</button>
+      </div>
+    </div>
+  </div>
+  <div id="rdap-out" class="mt-4"></div>
+</div>
+
+<!-- =========================== HIBP =========================== -->
+<div class="tab-panel hidden" data-tab="hibp">
+  <div class="tool-intro">
+    <h2>Breach checks · Have I Been Pwned</h2>
+    <p>
+      Queries Troy Hunt's <strong>HIBP</strong> database for every public breach an email address has appeared in.
+      Returns the breach name, date, account count, and exposed data classes (passwords, emails, phone numbers, etc.).
+      Requires a paid HIBP API key — add yours under <code>Settings → Other</code>.
+    </p>
+  </div>
+  <div class="panel">
+    <div class="panel-body">
+      <div class="row gap-3">
+        <input class="in" id="hibp-target" placeholder="email address — e.g. user@example.com" style="flex:1">
+        <button class="btn primary" data-recon="hibp">Check</button>
+      </div>
+    </div>
+  </div>
+  <div id="hibp-out" class="mt-4"></div>
+</div>
+
+<!-- =========================== USERNAME =========================== -->
+<div class="tab-panel hidden" data-tab="username">
+  <div class="tool-intro">
+    <h2>Username recon</h2>
+    <p>
+      Checks <strong>39 platforms</strong> in parallel to see where a username is registered: GitHub, GitLab, Reddit,
+      Twitter, Mastodon, Twitch, LinkedIn, Telegram, Steam, Patreon, and more. Useful for OPSEC checks on a given handle.
+    </p>
+    <p style="margin-top:6px">
+      <strong>Caveat</strong>: large platforms with bot protection (Twitter, LinkedIn, Instagram, TikTok) may return
+      <code>200&nbsp;OK</code> for both real and missing usernames. Treat those as <em>inconclusive</em>, not confirmed hits.
+    </p>
+  </div>
+  <div class="panel">
+    <div class="panel-body">
+      <div class="row gap-3">
+        <input class="in" id="un-target" placeholder="username — e.g. octocat (no spaces, 2-40 chars)" style="flex:1">
+        <button class="btn primary" data-recon="username">Search</button>
+      </div>
+    </div>
+  </div>
+  <div id="un-out" class="mt-4"></div>
+</div>
+
+<!-- =========================== GITHUB =========================== -->
+<div class="tab-panel hidden" data-tab="github">
+  <div class="tool-intro">
+    <h2>GitHub recon</h2>
+    <p>
+      Two complementary modes. <strong>User / Org lookup</strong> profiles a GitHub account and lists their top public
+      repositories by star count. <strong>Code leak search</strong> runs a query across all of GitHub's public code —
+      perfect for finding accidental commits of API keys, private keys, or <code>.env</code> files at your organisation.
+    </p>
+    <p style="margin-top:6px">
+      Code search requires a GitHub <strong>personal access token</strong> (free) — add one under <code>Settings → Other</code>
+      to lift the 60-requests/hour ceiling and unlock <code>/search/code</code>.
+    </p>
+  </div>
+  <div class="panel">
+    <div class="panel-body">
+      <div class="tabs" style="margin-bottom:0;border-bottom:0">
+        <button class="tab active" data-gh-tab="user">User / Org</button>
+        <button class="tab" data-gh-tab="leak">Leak search</button>
+      </div>
+
+      <div class="gh-panel" data-gh="user">
+        <div class="row gap-3">
+          <input class="in" id="gh-user" placeholder="GitHub username or org — e.g. octocat" style="flex:1">
+          <button class="btn primary" id="gh-user-go">Lookup</button>
+        </div>
+      </div>
+
+      <div class="gh-panel hidden" data-gh="leak">
+        <div class="field">
+          <label class="lab">Search query — uses GitHub search syntax</label>
+          <input class="in" id="gh-leak-q" placeholder='org:yourcompany "AKIA"' style="width:100%">
+        </div>
+        <div class="muted mono mb-3" style="font-size:10px;letter-spacing:0.1em">Quick templates · replace <code>{org}</code> with your org name:</div>
+        <div id="gh-templates" class="row gap-2" style="flex-wrap:wrap"></div>
+        <div class="row gap-3 mt-3">
+          <button class="btn primary" id="gh-leak-go">Search</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="gh-out" class="mt-4"></div>
+</div>
+
+<!-- =========================== TECH =========================== -->
+<div class="tab-panel hidden" data-tab="tech">
+  <div class="tool-intro">
+    <h2>Tech-stack fingerprinting</h2>
+    <p>
+      Fetches a URL once and matches the response headers and body against ~50 conservative signatures. Detects
+      <strong>web servers</strong>, <strong>frameworks</strong>, <strong>CMSes</strong>, <strong>CDNs &amp; WAFs</strong>,
+      <strong>analytics tags</strong>, <strong>payment processors</strong>, and <strong>anti-bot systems</strong>.
+      Equivalent to a fast Wappalyzer scan with no external services involved.
+    </p>
+  </div>
+  <div class="panel">
+    <div class="panel-body">
+      <div class="row gap-3">
+        <input class="in" id="tech-target" placeholder="URL — e.g. https://example.com" style="flex:1">
+        <button class="btn primary" data-recon="tech">Fingerprint</button>
+      </div>
+    </div>
+  </div>
+  <div id="tech-out" class="mt-4"></div>
+</div>
+
+<!-- =========================== FAVICON =========================== -->
+<div class="tab-panel hidden" data-tab="favicon">
+  <div class="tool-intro">
+    <h2>Favicon hash · pivot tool</h2>
+    <p>
+      Computes the <strong>mmh3</strong> hash of a site's favicon (the same hash used by Shodan and FOFA). Drop this hash
+      into Shodan, FOFA, or Censys and you'll find <em>every other host</em> on the internet serving the same icon —
+      typically reused C2 panels, phishing kit deployments, or shared admin templates that an actor reuses across infrastructure.
+    </p>
+  </div>
+  <div class="panel">
+    <div class="panel-body">
+      <div class="row gap-3">
+        <input class="in" id="fav-target" placeholder="URL — e.g. https://example.com" style="flex:1">
+        <button class="btn primary" data-recon="favicon">Hash</button>
+      </div>
+    </div>
+  </div>
+  <div id="fav-out" class="mt-4"></div>
+</div>
+
+<!-- =========================== DORKS =========================== -->
+<div class="tab-panel hidden" data-tab="dorks">
+  <div class="tool-intro">
+    <h2>Google dorks builder</h2>
+    <p>
+      Generates <strong>19 ready-to-click investigative queries</strong> across five categories — surface mapping,
+      sensitive-content discovery, secrets hunting, leak monitoring, and people search. Each query is prefilled with your
+      target domain and rendered as <strong>Google</strong> / <strong>Bing</strong> / <strong>DuckDuckGo</strong> buttons —
+      one click to run.
+    </p>
+  </div>
+  <div class="panel">
+    <div class="panel-body">
+      <div class="row gap-3">
+        <input class="in" id="dork-target" placeholder="apex domain — e.g. example.com" style="flex:1">
+        <button class="btn primary" data-recon="dorks">Build</button>
+      </div>
+    </div>
+  </div>
+  <div id="dork-out" class="mt-4"></div>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+H.$$(".tabs > .tab[data-tab]").forEach(t => {
+  t.addEventListener("click", () => {
+    H.$$(".tabs > .tab[data-tab]").forEach(x => x.classList.toggle("active", x === t));
+    const which = t.dataset.tab;
+    H.$$(".tab-panel").forEach(p => p.classList.toggle("hidden", p.dataset.tab !== which));
+  });
+});
+
+H.$$(".tab[data-gh-tab]").forEach(t => {
+  t.addEventListener("click", () => {
+    H.$$(".tab[data-gh-tab]").forEach(x => x.classList.toggle("active", x === t));
+    const which = t.dataset.ghTab;
+    H.$$(".gh-panel").forEach(p => p.classList.toggle("hidden", p.dataset.gh !== which));
+  });
+});
+
+const TARGET_INPUTS = {
+  subdomains: "#sd-target", dns: "#dns-target", rdap: "#rdap-target",
+  hibp: "#hibp-target", username: "#un-target", tech: "#tech-target",
+  favicon: "#fav-target", dorks: "#dork-target",
+};
+const OUTPUT_PANES = {
+  subdomains: "#sd-out", dns: "#dns-out", rdap: "#rdap-out",
+  hibp: "#hibp-out", username: "#un-out", tech: "#tech-out",
+  favicon: "#fav-out", dorks: "#dork-out",
+};
+
+document.addEventListener("click", async (ev) => {
+  const tool = ev.target.dataset?.recon;
+  if (!tool) return;
+  const target = H.$(TARGET_INPUTS[tool]).value.trim();
+  if (!target) return;
+  const out = H.$(OUTPUT_PANES[tool]);
+  out.innerHTML = `<div class="placeholder-hint"><span class="icon">⏳</span>Running ${tool}…</div>`;
+  try {
+    const r = await H.post(`/api/recon/${tool}`, { target });
+    out.innerHTML = renderResult(tool, r);
+  } catch (e) {
+    out.innerHTML = `<div class="callout danger">${H.escapeHtml(e.message)}</div>`;
+  }
+});
+
+function renderResult(tool, r) {
+  if (!r.ok) {
+    let msg = `<div class="callout danger">${H.escapeHtml(r.error || 'Failed.')}</div>`;
+    if (r.signup_url) msg += `<a class="btn ghost mt-3" href="${H.escapeHtml(r.signup_url)}" target="_blank">Get a key →</a>`;
+    return msg;
+  }
+  switch (tool) {
+    case "subdomains": return renderSubdomains(r);
+    case "dns":        return renderDNS(r);
+    case "rdap":       return renderRDAP(r);
+    case "hibp":       return renderHIBP(r);
+    case "username":   return renderUsername(r);
+    case "tech":       return renderTech(r);
+    case "favicon":    return renderFavicon(r);
+    case "dorks":      return renderDorks(r);
+  }
+  return `<pre>${H.escapeHtml(JSON.stringify(r, null, 2))}</pre>`;
+}
+
+function renderSubdomains(r) {
+  if (!r.items?.length) return `<div class="callout info">No subdomains found in CT logs.</div>`;
+  return `
+    <div class="result-header">
+      <span class="title">Subdomains</span>
+      <span class="count">${r.count}</span>
+      <span class="source">${H.escapeHtml(r.source || '')}</span>
+    </div>
+    <div class="find-list">
+      ${r.items.map(s => `<div class="find-row lime">${H.escapeHtml(s)}</div>`).join("")}
+    </div>
+  `;
+}
+
+function renderDNS(r) {
+  if (!r.data || !Object.keys(r.data).length) return `<div class="callout info">No DNS records resolved.</div>`;
+  return `
+    <div class="result-header">
+      <span class="title">DNS records</span>
+      <span class="count">${r.count} records · ${Object.keys(r.data).length} types</span>
+    </div>
+    ${Object.entries(r.data).map(([rtype, vals]) => `
+      <div class="record-group">
+        <div class="head">
+          <span class="rtype">${rtype}</span>
+          <span class="rcount">${vals.length} record${vals.length === 1 ? '' : 's'}</span>
+        </div>
+        <div class="vals">
+          ${vals.map(v => `<div>${H.escapeHtml(v)}</div>`).join("")}
+        </div>
+      </div>
+    `).join("")}
+  `;
+}
+
+function renderRDAP(r) {
+  const s = r.summary || {};
+  let entHTML = (s.entities || []).map(e => `
+    <div class="find-row violet">
+      <span class="pill-bright violet">${H.escapeHtml((e.roles || []).join(', ') || 'entity')}</span>
+      <span style="color:var(--fg-0)"><strong>${H.escapeHtml(e.name || e.org || '—')}</strong></span>
+      ${e.email ? `<span style="color:var(--acc-azure)">${H.escapeHtml(e.email)}</span>` : ''}
+    </div>
+  `).join("");
+  let evHTML = (s.events || []).map(ev => `
+    <div class="find-row amber">
+      <span class="pill-bright amber" style="min-width:90px;text-align:center">${H.escapeHtml(ev.action || '')}</span>
+      <span style="color:var(--fg-0)">${H.escapeHtml(ev.date || '')}</span>
+    </div>
+  `).join("");
+
+  return `
+    <div class="result-header">
+      <span class="title">Registration · ${H.escapeHtml(r.kind)}</span>
+      <span class="source">${H.escapeHtml(r.source || '')}</span>
+    </div>
+    <dl class="kv-bright">
+      <dt>name</dt><dd>${H.escapeHtml(s.name || '—')}</dd>
+      <dt>type</dt><dd>${H.escapeHtml(s.type || '—')}</dd>
+      <dt>status</dt><dd>${H.escapeHtml((s.status || []).join(', ') || '—')}</dd>
+      ${s.country ? `<dt>country</dt><dd>${H.escapeHtml(s.country)}</dd>` : ''}
+      ${s.startAddress ? `<dt>range</dt><dd>${H.escapeHtml(s.startAddress)} → ${H.escapeHtml(s.endAddress || '')}</dd>` : ''}
+      ${s.nameservers?.length ? `<dt>nameservers</dt><dd>${(s.nameservers || []).map(n => H.escapeHtml(n || '')).join('<br>')}</dd>` : ''}
+    </dl>
+    ${entHTML ? `
+      <div class="result-header">
+        <span class="title">Entities</span>
+        <span class="count">${(s.entities || []).length}</span>
+      </div>
+      <div class="find-list">${entHTML}</div>
+    ` : ''}
+    ${evHTML ? `
+      <div class="result-header">
+        <span class="title">Events</span>
+        <span class="count">${(s.events || []).length}</span>
+      </div>
+      <div class="find-list">${evHTML}</div>
+    ` : ''}
+  `;
+}
+
+function renderHIBP(r) {
+  if (r.count === 0) {
+    return `<div class="callout good"><strong>Good news.</strong> ${H.escapeHtml(r.message || 'This email was not found in any breach.')}</div>`;
+  }
+  return `
+    <div class="callout danger"><strong>${r.count} breach${r.count === 1 ? '' : 'es'}</strong> found for this email.</div>
+    <div style="display:flex;flex-direction:column;gap:12px;margin-top:16px">
+      ${r.items.map(b => `
+        <div class="panel" style="border-left:3px solid var(--red-hot)">
+          <div class="panel-body">
+            <div class="spread">
+              <h4 style="margin:0;font-family:var(--ff-display);color:var(--red-hot)">${H.escapeHtml(b.title || b.name)}</h4>
+              <span class="pill-bright amber">${H.escapeHtml(b.breach_date || '')}</span>
+            </div>
+            <div class="row gap-3 mt-2" style="flex-wrap:wrap;align-items:center">
+              <span class="pill-bright cyan">${H.escapeHtml(b.domain || '')}</span>
+              <span class="pill-bright lime">${(b.pwn_count || 0).toLocaleString()} accounts</span>
+              ${b.is_sensitive ? '<span class="pill-bright magenta">sensitive</span>' : ''}
+              ${b.is_verified ? '<span class="pill-bright mint">verified</span>' : ''}
+            </div>
+            <div class="mt-3" style="line-height:1.6">${H.escapeHtml(b.description || '')}</div>
+            ${b.data_classes?.length ? `
+              <div class="row gap-2 mt-3" style="flex-wrap:wrap">
+                ${b.data_classes.map(c => `<span class="pill-bright violet">${H.escapeHtml(c)}</span>`).join('')}
+              </div>` : ''}
+          </div>
+        </div>
+      `).join("")}
+    </div>
+  `;
+}
+
+function renderUsername(r) {
+  return `
+    <div class="stat-row">
+      <div class="stat hit"><span class="label">Found on</span><span class="value">${r.exists.length}</span></div>
+      <div class="stat"><span class="label">Not found</span><span class="value">${r.not_found.length}</span></div>
+      <div class="stat warn-stat"><span class="label">Inconclusive</span><span class="value">${r.errors.length}</span></div>
+      <div class="stat muted-stat"><span class="label">Total checked</span><span class="value">${r.checked}</span></div>
+    </div>
+    ${r.note ? `<div class="callout info">${H.escapeHtml(r.note)}</div>` : ''}
+
+    <div class="result-header">
+      <span class="title">Confirmed hits</span>
+      <span class="count">${r.exists.length}</span>
+    </div>
+    ${r.exists.length === 0
+      ? '<div class="callout warn">No confirmed matches.</div>'
+      : `<div class="find-list">${r.exists.map(e => `
+          <div class="find-row lime">
+            <span class="pill-bright lime" style="min-width:130px;text-align:center">${H.escapeHtml(e.site)}</span>
+            <a href="${H.escapeHtml(e.url)}" target="_blank">${H.escapeHtml(e.url)}</a>
+          </div>
+        `).join("")}</div>`}
+
+    <details class="mt-4"><summary style="cursor:pointer;color:var(--acc-cyan);font-family:var(--ff-mono);font-size:11px;letter-spacing:0.1em;text-transform:uppercase">Show inconclusive (${r.errors.length})</summary>
+      <div class="find-list mt-2">
+        ${r.errors.map(e => `
+          <div class="find-row amber">
+            <span class="pill-bright amber" style="min-width:130px;text-align:center">${H.escapeHtml(e.site)}</span>
+            <span style="color:var(--fg-1)">${H.escapeHtml(e.error || e.status || '')}</span>
+          </div>
+        `).join("")}
+      </div>
+    </details>
+  `;
+}
+
+function renderTech(r) {
+  if (!r.items?.length) return `<div class="callout info">No fingerprints matched.</div>`;
+  return `
+    <div class="result-header">
+      <span class="title">Detections</span>
+      <span class="count">${r.count}</span>
+      <span class="source">final URL · ${H.escapeHtml(r.final_url)}</span>
+    </div>
+    ${Object.entries(r.grouped || {}).map(([cat, names]) => `
+      <div class="tech-cat">
+        <div class="cat-name">${H.escapeHtml(cat)}</div>
+        <div class="chips">
+          ${names.map(n => `<span class="pill-bright mint">${H.escapeHtml(n)}</span>`).join("")}
+        </div>
+      </div>
+    `).join("")}
+    ${(r.server || r.x_powered_by) ? `
+      <dl class="kv-bright mt-4">
+        ${r.server ? `<dt>server header</dt><dd>${H.escapeHtml(r.server)}</dd>` : ''}
+        ${r.x_powered_by ? `<dt>x-powered-by</dt><dd>${H.escapeHtml(r.x_powered_by)}</dd>` : ''}
+      </dl>
+    ` : ''}
+  `;
+}
+
+function renderFavicon(r) {
+  return `
+    <div class="result-header">
+      <span class="title">Favicon hash</span>
+      <span class="source">mmh3</span>
+    </div>
+
+    <div style="text-align:center;margin:24px 0">
+      <div class="big-value">${r.mmh3_hash}</div>
+    </div>
+
+    <dl class="kv-bright">
+      <dt>favicon URL</dt><dd>${H.escapeHtml(r.favicon_url)}</dd>
+      <dt>size</dt><dd>${r.favicon_size} bytes</dd>
+      <dt>content type</dt><dd>${H.escapeHtml(r.favicon_content_type || '—')}</dd>
+    </dl>
+
+    <div class="result-header mt-5">
+      <span class="title">Pivot to</span>
+      <span class="source">find every host with this icon</span>
+    </div>
+    <div class="row gap-3" style="flex-wrap:wrap">
+      <a class="btn primary" href="${H.escapeHtml(r.shodan_search_url)}" target="_blank">Shodan →</a>
+      <a class="btn ghost"   href="${H.escapeHtml(r.fofa_search_url)}"   target="_blank">FOFA →</a>
+      <a class="btn ghost"   href="${H.escapeHtml(r.censys_search_url)}" target="_blank">Censys →</a>
+    </div>
+
+    ${r.note ? `<div class="callout info mt-4">${H.escapeHtml(r.note)}</div>` : ''}
+  `;
+}
+
+function renderDorks(r) {
+  if (!r.items?.length) return `<div class="callout info">No dorks generated.</div>`;
+  const grouped = {};
+  r.items.forEach(d => {
+    grouped[d.category] = grouped[d.category] || [];
+    grouped[d.category].push(d);
+  });
+  const catColors = { surface: 'cyan', sensitive: 'amber', secrets: 'magenta', leaks: 'violet', people: 'mint' };
+  let html = `
+    <div class="result-header">
+      <span class="title">Dorks</span>
+      <span class="count">${r.count} for ${H.escapeHtml(r.target)}</span>
+    </div>
+  `;
+  for (const [cat, list] of Object.entries(grouped)) {
+    const c = catColors[cat] || 'cyan';
+    html += `
+      <div class="mt-4" style="background:var(--bg-1);padding:12px;border-left:3px solid var(--acc-${c==='cyan'?'cyan':c==='amber'?'amber':c==='magenta'?'magenta':c==='violet'?'violet':'mint'})">
+        <div style="font:700 10px/1 var(--ff-mono);letter-spacing:0.14em;text-transform:uppercase;color:var(--acc-${c==='cyan'?'cyan':c==='amber'?'amber':c==='magenta'?'magenta':c==='violet'?'violet':'mint'});margin-bottom:10px">${H.escapeHtml(cat)} · ${list.length}</div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          ${list.map(d => `
+            <div style="display:grid;grid-template-columns:200px 1fr auto;gap:12px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line-0)">
+              <strong style="color:var(--fg-0);font-family:var(--ff-mono);font-size:12px">${H.escapeHtml(d.label)}</strong>
+              <span style="color:var(--acc-lime);font-family:var(--ff-mono);font-size:11px;word-break:break-all">${H.escapeHtml(d.query)}</span>
+              <div style="display:flex;gap:6px">
+                <a class="btn tiny ghost" href="${H.escapeHtml(d.google_url)}" target="_blank">G</a>
+                <a class="btn tiny ghost" href="${H.escapeHtml(d.bing_url)}" target="_blank">B</a>
+                <a class="btn tiny ghost" href="${H.escapeHtml(d.duckduckgo_url)}" target="_blank">DDG</a>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+    `;
+  }
+  return html;
+}
+
+/* ---------- GitHub recon ---------- */
+H.$("#gh-user-go").addEventListener("click", async () => {
+  const target = H.$("#gh-user").value.trim();
+  if (!target) return;
+  const out = H.$("#gh-out");
+  out.innerHTML = `<div class="placeholder-hint"><span class="icon">⏳</span>Looking up…</div>`;
+  try {
+    const r = await H.post("/api/recon/github/user", { target });
+    if (!r.ok) {
+      out.innerHTML = `<div class="callout danger">${H.escapeHtml(r.error)}</div>`;
+      return;
+    }
+    const d = r.data;
+    out.innerHTML = `
+      <div class="panel">
+        <div class="panel-body">
+          <div class="row gap-5" style="align-items:center">
+            ${d.avatar_url ? `<img src="${H.escapeHtml(d.avatar_url)}" style="width:96px;height:96px;border:2px solid var(--acc-cyan);border-radius:2px">` : ''}
+            <div class="grow">
+              <h3 style="margin:0;font-family:var(--ff-display);color:var(--fg-0)">${H.escapeHtml(d.name || d.login)}</h3>
+              <div style="color:var(--acc-cyan);font-family:var(--ff-mono);margin-top:4px">@${H.escapeHtml(d.login)}</div>
+              ${d.bio ? `<div class="mt-2" style="color:var(--fg-1);line-height:1.5">${H.escapeHtml(d.bio)}</div>` : ''}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="stat-row mt-4">
+        <div class="stat hit"><span class="label">Public repos</span><span class="value">${d.public_repos || 0}</span></div>
+        <div class="stat"><span class="label">Followers</span><span class="value">${(d.followers || 0).toLocaleString()}</span></div>
+        <div class="stat muted-stat"><span class="label">Following</span><span class="value">${(d.following || 0).toLocaleString()}</span></div>
+        <div class="stat warn-stat"><span class="label">Joined</span><span class="value" style="font-size:14px">${H.escapeHtml((d.created_at || '').slice(0, 10))}</span></div>
+      </div>
+
+      <dl class="kv-bright">
+        ${d.company ? `<dt>company</dt><dd>${H.escapeHtml(d.company)}</dd>` : ''}
+        ${d.blog ? `<dt>blog</dt><dd><a href="${H.escapeHtml(d.blog)}" target="_blank">${H.escapeHtml(d.blog)}</a></dd>` : ''}
+        ${d.location ? `<dt>location</dt><dd>${H.escapeHtml(d.location)}</dd>` : ''}
+        ${d.email ? `<dt>email</dt><dd>${H.escapeHtml(d.email)}</dd>` : ''}
+      </dl>
+
+      <div class="result-header">
+        <span class="title">Top repositories</span>
+        <span class="count">${r.repos.length}</span>
+      </div>
+      <table class="tbl">
+        <thead><tr>
+          <th>Name</th>
+          <th style="width:80px">Stars</th>
+          <th style="width:120px">Language</th>
+          <th>Description</th>
+        </tr></thead>
+        <tbody>
+          ${r.repos.map(rp => `
+            <tr>
+              <td><a href="${H.escapeHtml(rp.url)}" target="_blank" style="color:var(--acc-cyan);font-family:var(--ff-mono)"><strong>${H.escapeHtml(rp.full_name)}</strong></a></td>
+              <td style="font-family:var(--ff-mono);color:var(--acc-amber)">★ ${rp.stars}</td>
+              <td><span class="pill-bright violet">${H.escapeHtml(rp.language || '—')}</span></td>
+              <td style="color:var(--fg-1)">${H.escapeHtml((rp.description || '').slice(0, 140))}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    `;
+  } catch (e) { out.innerHTML = `<div class="callout danger">${H.escapeHtml(e.message)}</div>`; }
+});
+
+H.$("#gh-leak-go").addEventListener("click", async () => {
+  const query = H.$("#gh-leak-q").value.trim();
+  if (!query) return;
+  const out = H.$("#gh-out");
+  out.innerHTML = `<div class="placeholder-hint"><span class="icon">⏳</span>Searching…</div>`;
+  try {
+    const r = await H.post("/api/recon/github/leaks", { query });
+    if (!r.ok) {
+      let msg = `<div class="callout danger">${H.escapeHtml(r.error)}</div>`;
+      if (r.signup_url) msg += `<a class="btn ghost mt-3" href="${H.escapeHtml(r.signup_url)}" target="_blank">Get a token →</a>`;
+      out.innerHTML = msg;
+      return;
+    }
+    out.innerHTML = `
+      <div class="result-header">
+        <span class="title">Leak matches</span>
+        <span class="count">${r.count} of ${r.total || '?'}</span>
+      </div>
+      <table class="tbl">
+        <thead><tr><th style="width:300px">Repo</th><th>Path</th><th style="width:80px">Score</th></tr></thead>
+        <tbody>
+          ${r.items.map(it => `
+            <tr>
+              <td style="font-family:var(--ff-mono);color:var(--acc-cyan)">${H.escapeHtml(it.repo)}</td>
+              <td><a href="${H.escapeHtml(it.url)}" target="_blank" style="color:var(--acc-lime);font-family:var(--ff-mono);word-break:break-all">${H.escapeHtml(it.path)}</a></td>
+              <td style="font-family:var(--ff-mono);color:var(--acc-amber)">${(it.score || 0).toFixed(2)}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    `;
+  } catch (e) { out.innerHTML = `<div class="callout danger">${H.escapeHtml(e.message)}</div>`; }
+});
+
+(async () => {
+  try {
+    const t = await H.get("/api/recon/github/leak-templates");
+    const tpl = H.$("#gh-templates");
+    tpl.innerHTML = (t.templates || []).map(x =>
+      `<button class="btn tiny ghost" data-tpl="${H.escapeHtml(x.template)}">${H.escapeHtml(x.label)}</button>`
+    ).join("");
+    tpl.querySelectorAll("[data-tpl]").forEach(btn => {
+      btn.addEventListener("click", () => { H.$("#gh-leak-q").value = btn.dataset.tpl; });
+    });
+  } catch (e) {}
+})();
+</script>
+{% endblock %}
