@@ -10,6 +10,11 @@
 
 ---
 
+<img width="1351" height="545" alt="1" src="https://github.com/user-attachments/assets/c8976336-2e17-42a8-a6c0-86f98092d4a7" />
+<img width="1344" height="567" alt="2" src="https://github.com/user-attachments/assets/582942bb-b012-4074-ab66-4bc9beb825fb" />
+<img width="1350" height="564" alt="3" src="https://github.com/user-attachments/assets/01ee1bfe-2652-4e0c-9cf0-5265cad8c95d" />
+
+
 ## Why Hokage Intel?
 
 Commercial threat-intel platforms start at $30k/year and require an ops team. Open-source TIPs like MISP and OpenCTI work but demand Docker stacks, Elasticsearch, message queues, and dedicated databases. Hokage Intel takes the opposite approach: **everything runs in a single FastAPI process backed by SQLite, behind a brutalist red/black/white UI, with one batch file to launch it**.
