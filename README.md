@@ -1,6 +1,6 @@
 # Hokage Intel
 
-> **Local-first cyber threat intelligence platform.** 17 pages, 30+ open-source feeds, MITRE/Malpedia/Maltrail/OTX-driven APT encyclopedia, CVE encyclopedia with KEV + NVD enrichment + auto-mapping to actors, ThreatFox/Feodo C2 listing, AI-driven campaign generator, dynamic Pivot Matrix, and NATO Admiralty grading — all in a single FastAPI process backed by SQLite. No cloud, no SaaS, no seats. Runs on your laptop.
+> **Local cyber threat intelligence platform.** 17 pages, 30+ open-source feeds, MITRE/Malpedia/Maltrail/OTX-driven APT encyclopedia, CVE encyclopedia with KEV + NVD enrichment + auto-mapping to actors, ThreatFox/Feodo C2 listing, AI-driven campaign generator, dynamic Pivot Matrix, and NATO Admiralty grading — all in a single FastAPI process backed by SQLite. No cloud, no SaaS, no seats. Runs on your laptop.
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-orange.svg)](https://www.gnu.org/licenses/agpl-3.0)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
